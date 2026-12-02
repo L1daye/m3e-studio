@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>M3E Studio · 挑一套设计语言</title>
+    <!-- 内联 data URI 图标：不新增文件、不联网，顺带干掉浏览器每次自动请求 /favicon.ico 的那个 404。
+         颜色取插件紫 #7c5cff，形状取四角星（16px 下比圆点更容易认出来）。 -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%237c5cff'/%3E%3Cpath d='M12 3.8l2.3 5.9 5.9 2.3-5.9 2.3L12 20.2l-2.3-5.9L3.8 12l5.9-2.3z' fill='%23fff'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+    <!-- 无构建：import map 全部指向本地 node_modules，运行期不访问任何 CDN -->
+    <script type="importmap">
+      {
+        "imports": {
+          "@lit/reactive-element": "./node_modules/@lit/reactive-element/reactive-element.js",
+          "@lit/reactive-element/": "./node_modules/@lit/reactive-element/",
+          "lit": "./node_modules/lit/index.js",
+          "lit-element/lit-element.js": "./node_modules/lit-element/lit-element.js",
+          "lit-element/": "./node_modules/lit-element/",
+          "lit-html": "./node_modules/lit-html/lit-html.js",
+          "lit-html/": "./node_modules/lit-html/",
+          "lit/": "./node_modules/lit/",
+          "tslib": "./node_modules/tslib/tslib.es6.mjs",
+          "@m3e/web/core": "./node_modules/@m3e/web/dist/core.js",
+          "@m3e/web/core/a11y": "./node_modules/@m3e/web/dist/core-a11y.js",
+          "@m3e/web/core/bidi": "./node_modules/@m3e/web/dist/core-bidi.js",
+          "@m3e/web/all": "./node_modules/@m3e/web/dist/all.js",
+          "@m3e/web/app-bar": "./node_modules/@m3e/web/dist/app-bar.js",
+          "@m3e/web/autocomplete": "./node_modules/@m3e/web/dist/autocomplete.js",
+          "@m3e/web/avatar": "./node_modules/@m3e/web/dist/avatar.js",
+          "@m3e/web/badge": "./node_modules/@m3e/web/dist/badge.js",
+          "@m3e/web/bottom-sheet": "./node_modules/@m3e/web/dist/bottom-sheet.js",
+          "@m3e/web/breadcrumb": "./node_modules/@m3e/web/dist/breadcrumb.js",
+          "@m3e/web/button": "./node_modules/@m3e/web/dist/button.js",
+          "@m3e/web/button-group": "./node_modules/@m3e/web/dist/button-group.js",
+          "@m3e/web/calendar": "./node_modules/@m3e/web/dist/calendar.js",
+          "@m3e/web/callout": "./node_modules/@m3e/web/dist/callout.js",
+          "@m3e/web/card": "./node_modules/@m3e/web/dist/card.js",
+          "@m3e/web/carousel": "./node_modules/@m3e/web/dist/carousel.js",
+          "@m3e/web/checkbox": "./node_modules/@m3e/web/dist/checkbox.js",
+          "@m3e/web/chips": "./node_modules/@m3e/web/dist/chips.js",
+          "@m3e/web/content-pane": "./node_modules/@m3e/web/dist/content-pane.js",
+          "@m3e/web/date-input": "./node_modules/@m3e/web/dist/date-input.js",
+          "@m3e/web/datepicker": "./node_modules/@m3e/web/dist/datepicker.js",
+          "@m3e/web/dialog": "./node_modules/@m3e/web/dist/dialog.js",
+          "@m3e/web/divider": "./node_modules/@m3e/web/dist/divider.js",
+          "@m3e/web/drawer-container": "./node_modules/@m3e/web/dist/drawer-container.js",
+          "@m3e/web/expansion-panel": "./node_modules/@m3e/web/dist/expansion-panel.js",
+          "@m3e/web/fab": "./node_modules/@m3e/web/dist/fab.js",
+          "@m3e/web/fab-menu": "./node_modules/@m3e/web/dist/fab-menu.js",
+          "@m3e/web/form-field": "./node_modules/@m3e/web/dist/form-field.js",
+          "@m3e/web/gestures": "./node_modules/@m3e/web/dist/gestures.js",
+          "@m3e/web/gestures-long-press": "./node_modules/@m3e/web/dist/gestures-long-press.js",
+          "@m3e/web/gestures-pan": "./node_modules/@m3e/web/dist/gestures-pan.js",
+          "@m3e/web/gestures-repeat": "./node_modules/@m3e/web/dist/gestures-repeat.js",
+          "@m3e/web/gestures-rotate": "./node_modules/@m3e/web/dist/gestures-rotate.js",
+          "@m3e/web/gestures-scale": "./node_modules/@m3e/web/dist/gestures-scale.js",
+          "@m3e/web/gestures-sequence": "./node_modules/@m3e/web/dist/gestures-sequence.js",
+          "@m3e/web/gestures-swipe": "./node_modules/@m3e/web/dist/gestures-swipe.js",
+          "@m3e/web/gestures-tap": "./node_modules/@m3e/web/dist/gestures-tap.js",
+          "@m3e/web/heading": "./node_modules/@m3e/web/dist/heading.js",
+          "@m3e/web/icon": "./node_modules/@m3e/web/dist/icon.js",
+          "@m3e/web/icon-button": "./node_modules/@m3e/web/dist/icon-button.js",
+          "@m3e/web/list": "./node_modules/@m3e/web/dist/list.js",
+          "@m3e/web/loading-indicator": "./node_modules/@m3e/web/dist/loading-indicator.js",
+          "@m3e/web/menu": "./node_modules/@m3e/web/dist/menu.js",
+          "@m3e/web/nav-bar": "./node_modules/@m3e/web/dist/nav-bar.js",
+          "@m3e/web/nav-menu": "./node_modules/@m3e/web/dist/nav-menu.js",
+          "@m3e/web/nav-rail": "./node_modules/@m3e/web/dist/nav-rail.js",
+          "@m3e/web/option": "./node_modules/@m3e/web/dist/option.js",
+          "@m3e/web/paginator": "./node_modules/@m3e/web/dist/paginator.js",
+          "@m3e/web/progress-indicator": "./node_modules/@m3e/web/dist/progress-indicator.js",
+          "@m3e/web/radio-group": "./node_modules/@m3e/web/dist/radio-group.js",
+          "@m3e/web/search": "./node_modules/@m3e/web/dist/search.js",
+          "@m3e/web/segmented-button": "./node_modules/@m3e/web/dist/segmented-button.js",
+          "@m3e/web/select": "./node_modules/@m3e/web/dist/select.js",
+          "@m3e/web/shape": "./node_modules/@m3e/web/dist/shape.js",
+          "@m3e/web/skeleton": "./node_modules/@m3e/web/dist/skeleton.js",
+          "@m3e/web/slide-group": "./node_modules/@m3e/web/dist/slide-group.js",
+          "@m3e/web/slider": "./node_modules/@m3e/web/dist/slider.js",
+          "@m3e/web/snackbar": "./node_modules/@m3e/web/dist/snackbar.js",
+          "@m3e/web/split-button": "./node_modules/@m3e/web/dist/split-button.js",
+          "@m3e/web/split-pane": "./node_modules/@m3e/web/dist/split-pane.js",
+          "@m3e/web/stepper": "./node_modules/@m3e/web/dist/stepper.js",
+          "@m3e/web/swipe-reveal": "./node_modules/@m3e/web/dist/swipe-reveal.js",
+          "@m3e/web/switch": "./node_modules/@m3e/web/dist/switch.js",
+          "@m3e/web/tabs": "./node_modules/@m3e/web/dist/tabs.js",
+          "@m3e/web/textarea-autosize": "./node_modules/@m3e/web/dist/textarea-autosize.js",
+          "@m3e/web/theme": "./node_modules/@m3e/web/dist/theme.js",
+          "@m3e/web/timepicker": "./node_modules/@m3e/web/dist/timepicker.js",
+          "@m3e/web/toc": "./node_modules/@m3e/web/dist/toc.js",
+          "@m3e/web/toolbar": "./node_modules/@m3e/web/dist/toolbar.js",
+          "@m3e/web/tooltip": "./node_modules/@m3e/web/dist/tooltip.js",
+          "@m3e/web/tree": "./node_modules/@m3e/web/dist/tree.js",
+          "@m3e/web/core/anchoring": "./node_modules/@m3e/web/dist/core-anchoring.js",
+          "@m3e/web/core/layout": "./node_modules/@m3e/web/dist/core-layout.js",
+          "@m3e/web/core/platform": "./node_modules/@m3e/web/dist/core-platform.js",
+          "@m3e/web/gestures/long-press": "./node_modules/@m3e/web/dist/gestures-long-press.js",
+          "@m3e/web/gestures/pan": "./node_modules/@m3e/web/dist/gestures-pan.js",
+          "@m3e/web/gestures/repeat": "./node_modules/@m3e/web/dist/gestures-repeat.js",
+          "@m3e/web/gestures/swipe": "./node_modules/@m3e/web/dist/gestures-swipe.js",
+          "@m3e/web/gestures/tap": "./node_modules/@m3e/web/dist/gestures-tap.js",
+          "@m3e/web/": "./node_modules/@m3e/web/dist/",
+          "@m3e/icons/outlined/category": "./node_modules/@m3e/icons/dist/outlined/category.js",
+          "@m3e/icons/outlined/palette": "./node_modules/@m3e/icons/dist/outlined/palette.js",
+          "@m3e/icons/outlined/animation": "./node_modules/@m3e/icons/dist/outlined/animation.js",
+          "@m3e/icons/outlined/widgets": "./node_modules/@m3e/icons/dist/outlined/widgets.js",
+          "@m3e/icons/outlined/add": "./node_modules/@m3e/icons/dist/outlined/add.js",
+          "@m3e/icons/outlined/check": "./node_modules/@m3e/icons/dist/outlined/check.js",
+          "@m3e/icons/outlined/settings": "./node_modules/@m3e/icons/dist/outlined/settings.js",
+          "@m3e/icons/outlined/code": "./node_modules/@m3e/icons/dist/outlined/code.js",
+          "@m3e/icons/outlined/contrast": "./node_modules/@m3e/icons/dist/outlined/contrast.js",
+          "@m3e/icons/outlined/text_fields": "./node_modules/@m3e/icons/dist/outlined/text_fields.js"
+        }
+      }
+    </script>
+  </head>
+  <body class="booting">
+    <!-- 启动占位：外壳（顶栏 / brief / 导航）是静态 HTML，浏览器解析完就会画；
+         而导航和舞台要等 app.js 把 40 多个 @m3e/web 模块加载完才生成。
+         这中间那几百毫秒就是"空壳"——所以先把它藏起来，渲染完整了再一次性显形。 -->
+    <div class="boot" id="boot" role="status" aria-live="polite">
+      <!-- 波形环：轮廓照 m3e-circular-progress-indicator 的 wavy 变体——半径在 1 和 0.78 之间
+           交替出 8 个花瓣，再用二次贝塞尔穿中点连成圆滑边。这里不能用真组件：模块图挂了的时候
+           这块还得能转，所以路径由下面那段内联脚本现算，不依赖任何 import。 -->
+      <svg class="boot-mark" id="bootRing" viewBox="0 0 30 30" aria-hidden="true">
+        <path class="boot-track" />
+        <path class="boot-wave" pathLength="100" stroke-dasharray="72 100" />
+      </svg>
+      <span class="boot-text">M3E Studio</span>
+    </div>
+    <!-- 真错误才报：ResizeObserver 的环回告警、Script error 这类浏览器噪声不影响渲染，
+         以前把它们也当成"启动失败"挂一条红条，属于自欺欺人的告警。 -->
+    <script>
+      // 看门狗必须写在模块外面：app.js 自己挂了，它里面的兜底也跟着挂。
+      window.__m3eBoot = { problems: [] }
+      window.addEventListener('error', (event) => {
+        const message = String(event.message || '')
+        if (/ResizeObserver loop|Script error\.?/i.test(message)) return
+        const target = event.target
+        if (target && target.src) window.__m3eBoot.problems.push('资源加载失败：' + target.src)
+        const what = message || (target && (target.src || target.href)) || 'unknown'
+        // 同一个 URL 不要既算"资源加载失败"又原样再进一次 —— 这段文案是给人截图报障用的，
+        // 同一个地址打印两遍只会更难读（实测 app.js 404 会得到 "...app.js http://.../app.js"）
+        const problems = window.__m3eBoot.problems
+        const last = problems.length > 0 ? String(problems[problems.length - 1]) : ''
+        if (!last.includes(what)) problems.push(what)
+        const box = document.createElement('pre')
+        box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;margin:0;padding:10px 16px;background:#5c1a1a;color:#ffd7d7;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;z-index:9999;cursor:pointer'
+        box.textContent = `页面错误（点击关闭）：${what}${event.filename ? `\n${event.filename}:${event.lineno}` : ''}`
+        box.addEventListener('click', () => box.remove())
+        document.body.appendChild(box)
+        setTimeout(() => box.remove(), 15000)
+      }, true)
+
+      // 4 秒后舞台还是空的，就把已知线索直接印在页面上：
+      // 空白页最难查，而用户能提供的就是这一屏。
+      setTimeout(() => {
+        const stage = document.getElementById('stageBody')
+        if (!stage || stage.childElementCount > 0) return
+        // 出错时一定要把外壳放出来，否则提示会被启动占位挡着
+        document.body.classList.remove('booting')
+        const boot = document.getElementById('boot')
+        if (boot) boot.remove()
+        const problems = window.__m3eBoot.problems
+        const detail = problems.length > 0 ? problems.slice(-4).join('\n') : '没有捕获到报错（更像是某个请求一直没有返回）'
+        stage.innerHTML = '<h2>页面没起来</h2><p class="lead" style="white-space:pre-wrap">' +
+          detail.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) +
+          '</p><p class="lead">按 F5 再试；一直这样就把这段话发出来。'
+      }, 4000)
+    </script>
+    <m3e-theme id="shell" color="#7c5cff" scheme="dark" variant="expressive" motion="expressive" contrast="standard">
+      <header class="bar">
+        <div class="brand">
+          <h1>M3E Studio</h1>
+          <p>挑定形状、配色、动效和组件，导出一段 brief，模型照着实现。</p>
+        </div>
+        <div class="bar-actions">
+          <div class="lang-switch" id="langSwitch" role="group" aria-label="Language">
+            <button type="button" data-lang="zh" class="on">中文</button>
+            <button type="button" data-lang="en">English</button>
+          </div>
+          <button class="copy-btn" id="copyBrief" type="button">复制 brief</button>
+        </div>
+      </header>
+
+      <main class="shell">
+        <nav class="rail" id="rail" aria-label="分类"></nav>
+
+        <section class="stage">
+          <m3e-theme id="preview" color="#7c5cff" scheme="dark" variant="expressive" motion="expressive" contrast="standard">
+            <div id="stageBody"></div>
+          </m3e-theme>
+        </section>
+
+        <aside class="brief">
+          <h2>已选 brief</h2>
+          <pre id="briefBody"></pre>
+          <p class="hint">这段 JSON 是给模型的设计约束，不是代码。改完再导一次。</p>
+        </aside>
+      </main>
+
+      <!-- 右下角：页面配色。只重刷 studio 自己的外壳，和 brief 无关。
+           必须放在 m3e-theme 里面，否则拿不到 --md-sys-color-* 这一套 token。 -->
+      <div class="page-theme">
+        <div class="page-theme-panel" id="pageThemePanel" hidden>
+          <span class="page-theme-title">页面配色</span>
+          <span class="page-theme-label" data-label="seed">主题色</span>
+          <div class="page-theme-swatches">
+            <button type="button" data-page-color="#7c5cff" style="--sw:#7c5cff" aria-label="#7c5cff"></button>
+            <button type="button" data-page-color="#6750a4" style="--sw:#6750a4" aria-label="#6750a4"></button>
+            <button type="button" data-page-color="#0b57d0" style="--sw:#0b57d0" aria-label="#0b57d0"></button>
+            <button type="button" data-page-color="#00696d" style="--sw:#00696d" aria-label="#00696d"></button>
+            <button type="button" data-page-color="#386a20" style="--sw:#386a20" aria-label="#386a20"></button>
+            <button type="button" data-page-color="#8b5000" style="--sw:#8b5000" aria-label="#8b5000"></button>
+            <button type="button" data-page-color="#b3261e" style="--sw:#b3261e" aria-label="#b3261e"></button>
+            <button type="button" data-page-color="#8e4585" style="--sw:#8e4585" aria-label="#8e4585"></button>
+            <input type="color" id="pageCustomColor" value="#7c5cff" aria-label="custom accent" />
+          </div>
+          <span class="page-theme-label" data-label="scheme">明暗</span>
+          <div class="page-theme-pills">
+            <span role="button" tabindex="0" data-page-scheme="dark">深色</span>
+            <span role="button" tabindex="0" data-page-scheme="light">浅色</span>
+            <span role="button" tabindex="0" data-page-scheme="auto">跟随系统</span>
+          </div>
+          <p class="page-theme-note">页面配色只影响 studio 自己的外壳，不进 brief。</p>
+        </div>
+        <button class="page-theme-toggle" id="pageThemeToggle" type="button" aria-label="页面配色">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7" />
+            <path d="M12 3.4a8.6 8.6 0 0 1 0 17.2z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    </m3e-theme>
+
+    <!-- 刷新时先把上次的页面配色写回属性，避免先闪一下深色（模块脚本是 defer 的，这里更早） -->
+    <script>
+      try {
+        var savedPage = JSON.parse(localStorage.getItem('m3e-studio:page') || 'null')
+        // 模块还没跑，算不出底色，只能用上次算好的那个涂首帧。
+        // 不涂的话首帧吃的是 CSS 兜底的 #121016，主题算完再跳成真底色 —— 刷新时能看见闪一下。
+        if (savedPage && savedPage.surface) {
+          document.documentElement.style.setProperty('--page-surface', savedPage.surface)
+        }
+        var shellEl = document.getElementById('shell')
+        if (savedPage && shellEl) {
+          if (savedPage.color) shellEl.setAttribute('color', savedPage.color)
+          if (savedPage.scheme) shellEl.setAttribute('scheme', savedPage.scheme)
+        }
+      } catch (error) { /* 存的东西坏了就用默认 */ }
+    </script>
+    <!-- 波形环的路径：8 个花瓣的圆滑多边形。真组件那条 d 有 86 段贝塞尔，
+         这里用"顶点当控制点、二次曲线穿中点"的做法，观感一致、十行代码，不依赖任何 import。 -->
+    <script>
+      try {
+        var ring = document.getElementById('bootRing')
+        if (ring) {
+          var WAVES = 8, OUTER = 1, INNER = 0.82, R = 11.5, CX = 15, CY = 15, pts = []
+          for (var i = 0; i < WAVES * 2; i += 1) {
+            var a = -Math.PI / 2 + (i * Math.PI) / WAVES
+            var rad = (i % 2 === 0 ? OUTER : INNER) * R
+            pts.push([CX + Math.cos(a) * rad, CY + Math.sin(a) * rad])
+          }
+          var mid = function (p, q) { return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }
+          var start = mid(pts[pts.length - 1], pts[0])
+          var d = 'M ' + start[0].toFixed(2) + ',' + start[1].toFixed(2)
+          for (var j = 0; j < pts.length; j += 1) {
+            var m = mid(pts[j], pts[(j + 1) % pts.length])
+            d += ' Q ' + pts[j][0].toFixed(2) + ',' + pts[j][1].toFixed(2) +
+                 ' ' + m[0].toFixed(2) + ',' + m[1].toFixed(2)
+          }
+          var ringPaths = ring.querySelectorAll('path')
+          for (var k = 0; k < ringPaths.length; k += 1) ringPaths[k].setAttribute('d', d + ' Z')
+        }
+      } catch (error) { /* 转圈只是装饰，算不出来也不影响启动 */ }
+    </script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,779 @@
+{
+  "generatedAt": "2026-12-02T10:55:28.325Z",
+  "source": {
+    "cli": "E:/test/dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js",
+    "serverVersion": null,
+    "tools": [
+      "list_components",
+      "get_component",
+      "search_components",
+      "get_usage_example",
+      "get_react_wrapper",
+      "list_css_properties"
+    ]
+  },
+  "components": [
+    {
+      "tag": "m3e-accordion",
+      "name": "accordion",
+      "description": "Combines multiple expansion panels in to an accordion."
+    },
+    {
+      "tag": "m3e-action-list",
+      "name": "action-list",
+      "description": "A list of actions."
+    },
+    {
+      "tag": "m3e-app-bar",
+      "name": "app-bar",
+      "description": "A bar, placed a the top of a screen, used to help users navigate through an application."
+    },
+    {
+      "tag": "m3e-assist-chip",
+      "name": "assist-chip",
+      "description": "A chip users interact with to perform a smart or automated action that can span multiple applications."
+    },
+    {
+      "tag": "m3e-autocomplete",
+      "name": "autocomplete",
+      "description": "Enhances a text input with suggested options."
+    },
+    {
+      "tag": "m3e-avatar",
+      "name": "avatar",
+      "description": "An image, icon or textual initials representing a user or other identity."
+    },
+    {
+      "tag": "m3e-badge",
+      "name": "badge",
+      "description": "A visual indicator used to label content."
+    },
+    {
+      "tag": "m3e-bottom-sheet",
+      "name": "bottom-sheet",
+      "description": "A sheet used to show secondary content anchored to the bottom of the screen."
+    },
+    {
+      "tag": "m3e-bottom-sheet-action",
+      "name": "bottom-sheet-action",
+      "description": "An element, nested within a clickable element, used to close a parenting bottom sheet."
+    },
+    {
+      "tag": "m3e-bottom-sheet-trigger",
+      "name": "bottom-sheet-trigger",
+      "description": "An element, nested within a clickable element, used to trigger a bottom sheet."
+    },
+    {
+      "tag": "m3e-breadcrumb",
+      "name": "breadcrumb",
+      "description": "Displays a hierarchical navigation path and identifies the user's current location within an application."
+    },
+    {
+      "tag": "m3e-breadcrumb-item",
+      "name": "breadcrumb-item",
+      "description": "An item in a breadcrumb."
+    },
+    {
+      "tag": "m3e-breadcrumb-item-button",
+      "name": "breadcrumb-item-button",
+      "description": ""
+    },
+    {
+      "tag": "m3e-button",
+      "name": "button",
+      "description": "A button users interact with to perform an action."
+    },
+    {
+      "tag": "m3e-button-group",
+      "name": "button-group",
+      "description": "Organizes buttons and adds interactions between them."
+    },
+    {
+      "tag": "m3e-button-segment",
+      "name": "button-segment",
+      "description": "A option that can be selected within a segmented button."
+    },
+    {
+      "tag": "m3e-calendar",
+      "name": "calendar",
+      "description": "A calendar used to select a date."
+    },
+    {
+      "tag": "m3e-callout",
+      "name": "callout",
+      "description": "A supporting container used to present content with visual emphasis."
+    },
+    {
+      "tag": "m3e-card",
+      "name": "card",
+      "description": "A content container for text, images (or other media), and actions in the context of a single subject."
+    },
+    {
+      "tag": "m3e-carousel",
+      "name": "carousel",
+      "description": "Arranges items in responsive, scrollable Material 3 carousel layouts."
+    },
+    {
+      "tag": "m3e-carousel-grid",
+      "name": "carousel-grid",
+      "description": "Arranges items in a responsive, vertically scrolling grid."
+    },
+    {
+      "tag": "m3e-carousel-item",
+      "name": "carousel-item",
+      "description": "An actionable item in a Material 3 carousel or grid."
+    },
+    {
+      "tag": "m3e-carousel-item-action",
+      "name": "carousel-item-action",
+      "description": ""
+    },
+    {
+      "tag": "m3e-checkbox",
+      "name": "checkbox",
+      "description": "A checkbox that allows a user to select one or more options from a limited number of choices."
+    },
+    {
+      "tag": "m3e-chip",
+      "name": "chip",
+      "description": "A non-interactive chip used to convey small pieces of information."
+    },
+    {
+      "tag": "m3e-chip-set",
+      "name": "chip-set",
+      "description": "A container used to organize chips into a cohesive unit."
+    },
+    {
+      "tag": "m3e-circular-progress-indicator",
+      "name": "circular-progress-indicator",
+      "description": "A circular indicator of progress and activity."
+    },
+    {
+      "tag": "m3e-collapsible",
+      "name": "collapsible",
+      "description": "A container used to expand and collapse content."
+    },
+    {
+      "tag": "m3e-content-pane",
+      "name": "content-pane",
+      "description": "A shaped surface for vertically scrollable content."
+    },
+    {
+      "tag": "m3e-date-input",
+      "name": "date-input",
+      "description": "A segmented input for entering date and/or time values using a keyboard."
+    },
+    {
+      "tag": "m3e-datepicker",
+      "name": "datepicker",
+      "description": "Presents a date picker on a temporary surface."
+    },
+    {
+      "tag": "m3e-datepicker-toggle",
+      "name": "datepicker-toggle",
+      "description": "An element, nested within a clickable element, used to toggle a datepicker."
+    },
+    {
+      "tag": "m3e-dialog",
+      "name": "dialog",
+      "description": "A dialog that provides important prompts in a user flow."
+    },
+    {
+      "tag": "m3e-dialog-action",
+      "name": "dialog-action",
+      "description": "An element, nested within a clickable element, used to close a parenting dialog."
+    },
+    {
+      "tag": "m3e-dialog-trigger",
+      "name": "dialog-trigger",
+      "description": "An element, nested within a clickable element, used to open a dialog."
+    },
+    {
+      "tag": "m3e-divider",
+      "name": "divider",
+      "description": "A thin line that separates content in lists or other containers."
+    },
+    {
+      "tag": "m3e-drawer-container",
+      "name": "drawer-container",
+      "description": "A container for one or two sliding drawers."
+    },
+    {
+      "tag": "m3e-drawer-toggle",
+      "name": "drawer-toggle",
+      "description": "An element, nested within a clickable element, used to toggle the opened state of a drawer."
+    },
+    {
+      "tag": "m3e-elevation",
+      "name": "elevation",
+      "description": "Visually depicts elevation using a shadow."
+    },
+    {
+      "tag": "m3e-expandable-list-item",
+      "name": "expandable-list-item",
+      "description": "An item in a list that can be expanded to show more items."
+    },
+    {
+      "tag": "m3e-expansion-header",
+      "name": "expansion-header",
+      "description": "A button used to toggle the expanded state of an expansion panel."
+    },
+    {
+      "tag": "m3e-expansion-panel",
+      "name": "expansion-panel",
+      "description": "An expandable details-summary view."
+    },
+    {
+      "tag": "m3e-fab",
+      "name": "fab",
+      "description": "A floating action button (FAB) used to present important actions."
+    },
+    {
+      "tag": "m3e-fab-menu",
+      "name": "fab-menu",
+      "description": "A menu, opened from a floating action button (FAB), used to display multiple related actions."
+    },
+    {
+      "tag": "m3e-fab-menu-item",
+      "name": "fab-menu-item",
+      "description": "An item of a floating action button (FAB) menu."
+    },
+    {
+      "tag": "m3e-fab-menu-trigger",
+      "name": "fab-menu-trigger",
+      "description": "An element, nested within a clickable element, used to open a floating action button (FAB) menu."
+    },
+    {
+      "tag": "m3e-filter-chip",
+      "name": "filter-chip",
+      "description": "A chip users interact with to select/deselect options."
+    },
+    {
+      "tag": "m3e-filter-chip-set",
+      "name": "filter-chip-set",
+      "description": "A container that organizes filter chips into a cohesive group, enabling selection and deselection of values used to refine content or trigger contextual behavior."
+    },
+    {
+      "tag": "m3e-floating-panel",
+      "name": "floating-panel",
+      "description": "A lightweight, generic floating surface used to present content above the page."
+    },
+    {
+      "tag": "m3e-focus-ring",
+      "name": "focus-ring",
+      "description": "A focus ring used to depict a strong focus indicator."
+    },
+    {
+      "tag": "m3e-focus-trap",
+      "name": "focus-trap",
+      "description": "A non-visual element used to trap focus within nested content."
+    },
+    {
+      "tag": "m3e-form-field",
+      "name": "form-field",
+      "description": "A container for form controls that applies Material Design styling and behavior."
+    },
+    {
+      "tag": "m3e-heading",
+      "name": "heading",
+      "description": "A heading to a page or section."
+    },
+    {
+      "tag": "m3e-icon",
+      "name": "icon",
+      "description": "A small symbol used to easily identify an action or category."
+    },
+    {
+      "tag": "m3e-icon-button",
+      "name": "icon-button",
+      "description": "An icon button users interact with to perform a supplementary action."
+    },
+    {
+      "tag": "m3e-input-chip",
+      "name": "input-chip",
+      "description": "A chip which represents a discrete piece of information entered by a user."
+    },
+    {
+      "tag": "m3e-input-chip-set",
+      "name": "input-chip-set",
+      "description": "A container that transforms user input into a cohesive set of interactive chips, supporting entry, editing, and removal of discrete values."
+    },
+    {
+      "tag": "m3e-linear-progress-indicator",
+      "name": "linear-progress-indicator",
+      "description": "A horizontal bar for indicating progress and activity."
+    },
+    {
+      "tag": "m3e-list",
+      "name": "list",
+      "description": "A list of items."
+    },
+    {
+      "tag": "m3e-list-action",
+      "name": "list-action",
+      "description": "An item in a list that performs an action."
+    },
+    {
+      "tag": "m3e-list-item",
+      "name": "list-item",
+      "description": "An item in a list."
+    },
+    {
+      "tag": "m3e-list-item-button",
+      "name": "list-item-button",
+      "description": ""
+    },
+    {
+      "tag": "m3e-list-option",
+      "name": "list-option",
+      "description": "A selectable option in a list."
+    },
+    {
+      "tag": "m3e-loading-indicator",
+      "name": "loading-indicator",
+      "description": "Shows indeterminate progress for a short wait time."
+    },
+    {
+      "tag": "m3e-long-press-gesture",
+      "name": "long-press-gesture",
+      "description": "A non-visual element used to detect and interpret long-press gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-menu",
+      "name": "menu",
+      "description": "Presents a list of choices on a temporary surface."
+    },
+    {
+      "tag": "m3e-menu-item",
+      "name": "menu-item",
+      "description": "An item of a menu."
+    },
+    {
+      "tag": "m3e-menu-item-checkbox",
+      "name": "menu-item-checkbox",
+      "description": "An item of a menu which supports a checkable state."
+    },
+    {
+      "tag": "m3e-menu-item-group",
+      "name": "menu-item-group",
+      "description": "Groups related items (such a radios) in a menu."
+    },
+    {
+      "tag": "m3e-menu-item-radio",
+      "name": "menu-item-radio",
+      "description": "An item of a menu which supports a mutually exclusive checkable state."
+    },
+    {
+      "tag": "m3e-menu-trigger",
+      "name": "menu-trigger",
+      "description": "An element, nested within a clickable element, used to open a menu."
+    },
+    {
+      "tag": "m3e-month-view",
+      "name": "month-view",
+      "description": "An internal component used to display a single month in a calendar."
+    },
+    {
+      "tag": "m3e-multi-year-view",
+      "name": "multi-year-view",
+      "description": "An internal component used to display a year selector in a calendar."
+    },
+    {
+      "tag": "m3e-nav-bar",
+      "name": "nav-bar",
+      "description": "A horizontal bar, typically used on smaller devices, that allows a user to switch between 3-5 views."
+    },
+    {
+      "tag": "m3e-nav-item",
+      "name": "nav-item",
+      "description": "An item, placed in a navigation bar or rail, used to navigate to destinations in an application."
+    },
+    {
+      "tag": "m3e-nav-menu",
+      "name": "nav-menu",
+      "description": "A hierarchical menu, typically used on larger devices, that allows a user to switch between views."
+    },
+    {
+      "tag": "m3e-nav-menu-item",
+      "name": "nav-menu-item",
+      "description": "An expandable item, selectable item within a navigation menu."
+    },
+    {
+      "tag": "m3e-nav-menu-item-group",
+      "name": "nav-menu-item-group",
+      "description": "A top-level semantic grouping of items in a navigation menu."
+    },
+    {
+      "tag": "m3e-nav-rail",
+      "name": "nav-rail",
+      "description": "A vertical bar, typically used on larger devices, that allows a user to switch between views."
+    },
+    {
+      "tag": "m3e-nav-rail-toggle",
+      "name": "nav-rail-toggle",
+      "description": "An element, nested within a clickable element, used to toggle the expanded state of a navigation rail."
+    },
+    {
+      "tag": "m3e-optgroup",
+      "name": "optgroup",
+      "description": "Groups options under a subheading."
+    },
+    {
+      "tag": "m3e-option",
+      "name": "option",
+      "description": "An option that can be selected."
+    },
+    {
+      "tag": "m3e-option-panel",
+      "name": "option-panel",
+      "description": "Presents a list of options on a temporary surface."
+    },
+    {
+      "tag": "m3e-paginator",
+      "name": "paginator",
+      "description": "Provides navigation for paged information, typically used with a table."
+    },
+    {
+      "tag": "m3e-pan-gesture",
+      "name": "pan-gesture",
+      "description": "A non-visual element used to detect and interpret pan gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-pseudo-checkbox",
+      "name": "pseudo-checkbox",
+      "description": "An element which looks like a checkbox."
+    },
+    {
+      "tag": "m3e-pseudo-radio",
+      "name": "pseudo-radio",
+      "description": "An element which looks like a radio button."
+    },
+    {
+      "tag": "m3e-radio",
+      "name": "radio",
+      "description": "A radio button that allows a user to select one option from a set of options."
+    },
+    {
+      "tag": "m3e-radio-group",
+      "name": "radio-group",
+      "description": "A container for a set of radio buttons."
+    },
+    {
+      "tag": "m3e-repeat-gesture",
+      "name": "repeat-gesture",
+      "description": "A non-visual element used to detect and interpret repeated gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-rich-tooltip",
+      "name": "rich-tooltip",
+      "description": "Provides contextual details for a control, such as explaining the value or purpose of a feature."
+    },
+    {
+      "tag": "m3e-rich-tooltip-action",
+      "name": "rich-tooltip-action",
+      "description": "An element, nested within a clickable element, used to dismiss a parenting rich tooltip."
+    },
+    {
+      "tag": "m3e-ripple",
+      "name": "ripple",
+      "description": "Connects user input to screen reactions using ripples."
+    },
+    {
+      "tag": "m3e-rotate-gesture",
+      "name": "rotate-gesture",
+      "description": "A non-visual element used to detect and interpret rotate gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-scale-gesture",
+      "name": "scale-gesture",
+      "description": "A non-visual element used to detect and interpret scale gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-scroll-container",
+      "name": "scroll-container",
+      "description": "A vertically oriented content container which presents dividers above and below content when scrolled."
+    },
+    {
+      "tag": "m3e-search-bar",
+      "name": "search-bar",
+      "description": "A bar that provides a prominent entry point for search."
+    },
+    {
+      "tag": "m3e-search-view",
+      "name": "search-view",
+      "description": "A surface that presents suggestions and results for a search."
+    },
+    {
+      "tag": "m3e-segmented-button",
+      "name": "segmented-button",
+      "description": "A button that allows a user to select from a limited set of options."
+    },
+    {
+      "tag": "m3e-select",
+      "name": "select",
+      "description": "A form control that allows users to select a value from a set of predefined options."
+    },
+    {
+      "tag": "m3e-selection-indicator",
+      "name": "selection-indicator",
+      "description": "Provides selection, focus, and hover state layer treatment for an interactive element that supports selection."
+    },
+    {
+      "tag": "m3e-selection-list",
+      "name": "selection-list",
+      "description": "A list of selectable options."
+    },
+    {
+      "tag": "m3e-sequence-gesture",
+      "name": "sequence-gesture",
+      "description": "A non-visual element used to detect and interpret a sequence of gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-shape",
+      "name": "shape",
+      "description": "A shape used to add emphasis and decorative flair."
+    },
+    {
+      "tag": "m3e-skeleton",
+      "name": "skeleton",
+      "description": "A visual placeholder that mimics the layout of content while it's still loading."
+    },
+    {
+      "tag": "m3e-slide",
+      "name": "slide",
+      "description": "A carousel-like container used to horizontally cycle through slotted items."
+    },
+    {
+      "tag": "m3e-slide-group",
+      "name": "slide-group",
+      "description": "Presents pagination controls used to scroll overflowing content."
+    },
+    {
+      "tag": "m3e-slider",
+      "name": "slider",
+      "description": "Allows for the selection of numeric values from a range."
+    },
+    {
+      "tag": "m3e-slider-thumb",
+      "name": "slider-thumb",
+      "description": "A thumb used to select a value in a slider."
+    },
+    {
+      "tag": "m3e-snackbar",
+      "name": "snackbar",
+      "description": "Presents short updates about application processes at the bottom of the screen."
+    },
+    {
+      "tag": "m3e-split-button",
+      "name": "split-button",
+      "description": "A button used to show an action with a menu of related actions."
+    },
+    {
+      "tag": "m3e-split-pane",
+      "name": "split-pane",
+      "description": "A dual-view layout that separates content with a movable drag handle."
+    },
+    {
+      "tag": "m3e-state-layer",
+      "name": "state-layer",
+      "description": "Provides focus and hover state layer treatment for an interactive element."
+    },
+    {
+      "tag": "m3e-step",
+      "name": "step",
+      "description": "A step in a wizard-like workflow."
+    },
+    {
+      "tag": "m3e-step-panel",
+      "name": "step-panel",
+      "description": "A panel presented for a step in a wizard-like workflow."
+    },
+    {
+      "tag": "m3e-stepper",
+      "name": "stepper",
+      "description": "Provides a wizard-like workflow by dividing content into logical steps."
+    },
+    {
+      "tag": "m3e-stepper-next",
+      "name": "stepper-next",
+      "description": "An element, nested within a clickable element, used to move a stepper to the next step."
+    },
+    {
+      "tag": "m3e-stepper-previous",
+      "name": "stepper-previous",
+      "description": "An element, nested within a clickable element, used to move a stepper to the previous step."
+    },
+    {
+      "tag": "m3e-stepper-reset",
+      "name": "stepper-reset",
+      "description": "An element, nested within a clickable element, used to reset a stepper to its initial state."
+    },
+    {
+      "tag": "m3e-suggestion-chip",
+      "name": "suggestion-chip",
+      "description": "A chip used to help narrow a user's intent by presenting dynamically generated suggestions, such as suggested responses or search filters."
+    },
+    {
+      "tag": "m3e-swipe-gesture",
+      "name": "swipe-gesture",
+      "description": "A non-visual element used to detect and interpret swipe gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-swipe-reveal",
+      "name": "swipe-reveal",
+      "description": "Reveals contextual actions behind content when swiped, and optionally dismisses the item."
+    },
+    {
+      "tag": "m3e-swipe-reveal-group",
+      "name": "swipe-reveal-group",
+      "description": "Coordinates a set of `m3e-swipe-reveal` elements."
+    },
+    {
+      "tag": "m3e-switch",
+      "name": "switch",
+      "description": "An on/off control that can be toggled by clicking."
+    },
+    {
+      "tag": "m3e-tab",
+      "name": "tab",
+      "description": "An interactive element that, when activated, presents an associated tab panel."
+    },
+    {
+      "tag": "m3e-tab-panel",
+      "name": "tab-panel",
+      "description": "A panel presented for a tab."
+    },
+    {
+      "tag": "m3e-tabs",
+      "name": "tabs",
+      "description": "Organizes content into separate views where only one view can be visible at a time."
+    },
+    {
+      "tag": "m3e-tap-gesture",
+      "name": "tap-gesture",
+      "description": "A non-visual element used to detect and interpret tap gestures from an input stream produced from an attached element."
+    },
+    {
+      "tag": "m3e-text-highlight",
+      "name": "text-highlight",
+      "description": "Highlights text which matches a given search term."
+    },
+    {
+      "tag": "m3e-text-overflow",
+      "name": "text-overflow",
+      "description": "An inline container which presents an ellipsis when content overflows."
+    },
+    {
+      "tag": "m3e-textarea-autosize",
+      "name": "textarea-autosize",
+      "description": "A non-visual element used to automatically resize a `textarea` to fit its content."
+    },
+    {
+      "tag": "m3e-theme",
+      "name": "theme",
+      "description": "A non-visual element responsible for application-level theming."
+    },
+    {
+      "tag": "m3e-theme-icon",
+      "name": "theme-icon",
+      "description": "An icon that visually presents a preview of a theme."
+    },
+    {
+      "tag": "m3e-timepicker",
+      "name": "timepicker",
+      "description": "Presents a time picker on a temporary surface."
+    },
+    {
+      "tag": "m3e-timepicker-dial",
+      "name": "timepicker-dial",
+      "description": "A clock‑face surface for selecting hours and minutes using a movable hand."
+    },
+    {
+      "tag": "m3e-timepicker-input",
+      "name": "timepicker-input",
+      "description": "A keyboard‑based time surface for choosing hours and minutes."
+    },
+    {
+      "tag": "m3e-timepicker-input-period-toggle",
+      "name": "timepicker-input-period-toggle",
+      "description": ""
+    },
+    {
+      "tag": "m3e-timepicker-toggle",
+      "name": "timepicker-toggle",
+      "description": "An element, nested within a clickable element, used to toggle a timepicker."
+    },
+    {
+      "tag": "m3e-toc",
+      "name": "toc",
+      "description": "A table of contents that provides in-page scroll navigation."
+    },
+    {
+      "tag": "m3e-toc-item",
+      "name": "toc-item",
+      "description": "An item in a table of contents."
+    },
+    {
+      "tag": "m3e-toolbar",
+      "name": "toolbar",
+      "description": "Presents frequently used actions relevant to the current page."
+    },
+    {
+      "tag": "m3e-tooltip",
+      "name": "tooltip",
+      "description": "Adds additional context to a button or other UI element."
+    },
+    {
+      "tag": "m3e-tree",
+      "name": "tree",
+      "description": "Presents hierarchical data in a tree structure."
+    },
+    {
+      "tag": "m3e-tree-item",
+      "name": "tree-item",
+      "description": "An expandable item in a tree."
+    },
+    {
+      "tag": "m3e-year-view",
+      "name": "year-view",
+      "description": "An internal component used to display a single year in a calendar."
+    }
+  ],
+  "shapes": [
+    "4-leaf-clover",
+    "4-sided-cookie",
+    "6-sided-cookie",
+    "7-sided-cookie",
+    "8-leaf-clover",
+    "9-sided-cookie",
+    "12-sided-cookie",
+    "arch",
+    "arrow",
+    "boom",
+    "bun",
+    "burst",
+    "circle",
+    "diamond",
+    "fan",
+    "flower",
+    "gem",
+    "ghost-ish",
+    "heart",
+    "hexagon",
+    "oval",
+    "pentagon",
+    "pill",
+    "pixel-circle",
+    "pixel-triangle",
+    "puffy",
+    "puffy-diamond",
+    "semicircle",
+    "slanted",
+    "soft-boom",
+    "soft-burst",
+    "square",
+    "sunny",
+    "triangle",
+    "very-sunny"
+  ]
+}

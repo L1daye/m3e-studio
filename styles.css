@@ -1,0 +1,527 @@
+.tip-anchor {
+  display: inline-block; padding: 8px 16px; border-radius: 999px; font-size: 12px; cursor: pointer;
+  background: var(--md-sys-color-surface-container-high, #26232b);
+  border: 1px dashed color-mix(in srgb, currentColor 30%, transparent);
+}
+
+/* 裸浮层里的"演示卡"：给 tooltip / rich-tooltip / floating-panel 一个看得懂的载体。
+   底部留出浮层落点（每条 demo 用内联 padding-bottom 覆写），别让气泡盖住说明文字。 */
+.overlay-demo {
+  display: grid; gap: 12px; justify-items: center; width: 320px;
+  padding: 18px 20px 88px; border-radius: 20px;
+  background: var(--md-sys-color-surface-container-low, #1b1a1f);
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 12px 32px color-mix(in srgb, #000 45%, transparent);
+}
+.overlay-demo-note { margin: 0; font-size: 11.5px; line-height: 1.55; text-align: center; opacity: .72; }
+.overlay-demo-note b { font-weight: 600; opacity: 1; }
+/* m3e-button 的固有宽度在 flex 里会被算成 0，触发件一律套一层块级容器 */
+.overlay-demo-trigger { display: block; }
+
+/* 手势演示：手势组件自己不画东西，所以给一个可操作的盒子 + 一行事件读数。
+   touch-action: none 必须写，否则触屏上手势会被浏览器的滚动抢走。 */
+.gesture-demo { display: grid; gap: 6px; justify-items: center; }
+.gesture-pad {
+  width: 100px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+  font-size: 11px; cursor: grab; user-select: none; touch-action: none;
+  background: var(--md-sys-color-surface-container-high, #26232b);
+  border: 1px dashed color-mix(in srgb, currentColor 30%, transparent);
+}
+.gesture-pad:active { cursor: grabbing; }
+.gesture-readout { font-size: 9.5px; opacity: .55; font-family: ui-monospace, Consolas, monospace; }
+.gesture-readout.is-live { opacity: 1; color: var(--md-sys-color-primary, #cfbcff); }
+/* 滚动条一出现就会把整页挤窄：给滚动条留固定槽位，布局不再跟着跳 */
+/* 滚动条一直占位：不然内容一变高、滚动条一出现，整页就被挤窄（1427 → 1420） */
+html { overflow-y: scroll; scrollbar-gutter: stable; }
+
+/* 顶层组件（popover / dialog）在浮窗里按静态流布局，否则它们会飞到视口边缘 */
+.demo-layer-stage .demo-layer-anchor > m3e-tooltip,
+.demo-layer-stage .demo-layer-anchor > m3e-rich-tooltip,
+.demo-layer-stage .demo-layer-anchor > m3e-floating-panel { position: static !important; }
+
+/* 顶层组件的浮层：不放框，只留说明和关闭。
+   关闭按钮往下让开顶栏：裸浮层是 inset:0 铺满视口的，贴在 14px 会和右上角固定的
+   「复制 brief」压在一起（两者位置几乎重合，✕ 盖在按钮右半边）。 */
+.demo-layer.is-bare .demo-layer-close { position: absolute; top: 64px; right: 20px; z-index: 3; }
+.demo-layer.is-bare .demo-layer-stage { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.demo-layer.is-bare .demo-layer-anchor { pointer-events: auto; }
+.demo-layer-caption {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); margin: 0;
+  padding: 8px 14px; border-radius: 999px; font-size: 11.5px;
+  background: color-mix(in srgb, #000 55%, transparent); color: #fff;
+}
+
+/* 展开动画已交给 app.js 的 FLIP：demo-open 的 240px 配 fill: both 会永久盖住 300px，删掉 */
+@starting-style {
+  .demo-layer-frame { opacity: 0; transform: translateZ(0) scale(.96); }
+}
+.demo-layer-frame { transition: opacity .18s var(--page-motion-ease, ease), transform .22s var(--page-motion-ease, ease); }
+.demo-layer { animation: layer-in .16s ease both; }
+@keyframes layer-in { from { opacity: 0; } }
+.demo-layer-hint {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  margin: 0; padding: 10px 16px; border-radius: 12px; font-size: 12.5px; white-space: nowrap;
+  background: color-mix(in srgb, #000 55%, transparent); color: #fff; pointer-events: none;
+}
+/* 展开态的按钮只换配色，位置交给名字行（它本来就在行尾） */
+
+/* 手动触发的演示宿主（ripple / state-layer / focus-ring 都要求父元素 position: relative） */
+.fx-host {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  padding: 10px 20px; border-radius: 999px; font-size: 12px; cursor: pointer;
+  background: var(--md-sys-color-surface-container-high, #26232b); color: inherit;
+}
+.fx-host:focus-visible { outline: none; }
+
+/* 内容区入场：180ms。之前用 View Transition 会整页快照 —— 切换要等 500ms，展开还会让整页抖一下 */
+/* fill 用 backwards 而不是 both：both 会把收尾的 transform 永久留在元素上，
+   哪怕它算出来是 identity 矩阵，也会让 position:fixed 的子孙以 #stageBody 为包含块，
+   FLIP 的坐标会整体偏移。backwards 播完就回到没有 transform 的状态。 */
+#stageBody.is-entering { animation: stage-in .18s var(--page-motion-ease, ease) backwards; }
+@keyframes stage-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { #stageBody.is-entering { animation: none; } }
+/* 半停比不停更糟：用户开了"减少动态"，以为已经关了，结果展开、弹层、骨架屏还在动。
+   这里把剩下三条一起停掉（FLIP 那条在 app.js 里靠 matchMedia 判断）。 */
+@media (prefers-reduced-motion: reduce) {
+  .demo-layer { animation: none; }
+  .demo-detail { animation: none; }
+  .demo-expand { transition: none; }
+  .rail button { transition: none; }
+}
+
+/* 导航项也给一点过渡，切页时不再硬切 */
+.rail button { transition: background-color .16s var(--page-motion-ease, ease), color .16s var(--page-motion-ease, ease); }
+.demo-modal-hint { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 18px; opacity: .55; }
+.demo-modal-hint small { font-size: 10px; letter-spacing: .04em; }
+/* 卡片底部的名字行：名字 + 放大按钮同一行，按钮永远在行尾，名字长了自己换行 */
+.demo-name-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px;
+  border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+}
+/* 行尾的放大按钮：弹出演示和"选中进 brief"是两件事 */
+.demo-expand {
+  flex: none; width: 22px; height: 22px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: var(--md-sys-color-surface-container-high, #26232b); color: inherit;
+  font-size: 11px; line-height: 1; cursor: pointer; opacity: .5;
+  transition: opacity .15s, background-color .15s;
+}
+.demo-card:hover .demo-expand, .demo-expand:focus-visible { opacity: 1; }
+
+/* 展开态：横跨整行，舞台抬高 —— 吃宽度的组件（tabs / app-bar / carousel）才看得清 */
+.demo-card.is-open { grid-column: 1 / -1; }
+.demo-card.is-open .demo-stage { height: 300px; }
+.demo-card.is-open .demo-expand {
+  opacity: 1; background: var(--page-primary, #cfbcff); color: var(--page-on-primary, #381e72); border-color: transparent;
+}
+/* 弹层演示：居中的浮动窗口。
+   关键一行是 frame 上的 transform：它让 position: fixed 的子孙以这个框为包含块，
+   dialog / snackbar / bottom-sheet 就会待在框里，而不会飞到视口边缘（也不会铺满整页）。 */
+.demo-layer { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, #000 45%, transparent); }
+.demo-layer-frame {
+  position: relative; width: min(440px, 100%); height: min(560px, 100%);
+  display: flex; flex-direction: column; overflow: hidden; border-radius: 22px;
+  background: var(--md-sys-color-surface-container, #1d1a22); color: var(--md-sys-color-on-surface, #e7e0e8);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55); transform: translateZ(0);
+}
+.demo-layer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.demo-layer-head .mono { opacity: .7; }
+/* 走模态层的组件点不到 ✕（整页 inert），这里把它换成一句说明 */
+.demo-layer-esc { opacity: .7; font-size: 11.5px; white-space: nowrap; }
+.demo-layer-close {
+  width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 0; cursor: pointer; font-size: 13px;
+  background: var(--page-primary, #cfbcff); color: var(--page-on-primary, #381e72);
+}
+.demo-layer-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.demo-layer-anchor { position: relative; }
+
+/* 展开/收起由 app.js 的 FLIP 驱动：高度只留上面 .demo-card.is-open .demo-stage 的 300px。
+   删掉 transition 和 demo-open keyframes，否则 WAAPI 和 CSS 会抢 height。 */
+.demo-card.is-open .demo-stage {
+  background-image: radial-gradient(color-mix(in srgb, currentColor 14%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.demo-detail {
+  padding: 10px 12px 12px; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  animation: demo-detail-in .22s cubic-bezier(.2, 0, 0, 1);
+}
+/* FLIP 期间：卡片被 fixed 提到视口层，占位块守住网格 */
+.demo-card.is-flipping { pointer-events: none; }
+.demo-flip-placeholder { align-self: start; visibility: hidden; pointer-events: none; }
+.demo-detail.is-flip-leaving { animation: none; }
+.demo-snippet {
+  display: block; font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.6;
+  white-space: pre-wrap; word-break: break-all; opacity: .75;
+}
+@keyframes demo-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* 启动：外壳先藏起来，等 app.js 渲染完整再显形（见 index.html 的 body.booting） */
+body.booting #shell { visibility: hidden; }
+body.booting .page-theme { display: none; }
+.boot {
+  position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+  gap: 14px; z-index: 90; pointer-events: none;
+}
+body:not(.booting) .boot { display: none; }
+.boot-mark {
+  width: 56px; height: 56px; display: block;
+  animation: boot-spin 900ms linear infinite;
+}
+/* 波形环：轨道整圈压暗，进度是 72% 的一条虚线弧，跟着 svg 一起转。
+   stroke-dasharray 靠 pathLength="100" 归一化，所以路径改了也不用重算长度。 */
+.boot-track, .boot-wave { fill: none; stroke-width: 3; stroke-linecap: round; }
+.boot-track { stroke: rgba(255, 255, 255, .16); }
+.boot-wave { stroke: #b3a4ff; }
+.boot-text { font: 600 12px/1 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; letter-spacing: .12em; color: rgba(255, 255, 255, .5); }
+@keyframes boot-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .boot-mark { animation: none; } }
+/* M3E Studio — 全部颜色走 m3e-theme 算出来的 --md-sys-color-*，不写死任何主题色 */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.5 -apple-system, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif; }
+
+m3e-theme#shell { display: block; min-height: 100dvh; background: var(--page-surface, #121016); color: var(--page-on-surface, #e7e0e8); }
+
+.bar {
+  display: flex; align-items: center; gap: 18px;
+  padding: 18px 22px; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.brand h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; font-weight: 650; }
+.brand p { margin: 4px 0 0; font-size: 12.5px; opacity: .62; }
+.bar m3e-button { margin-left: auto; }
+
+.shell {
+  display: grid; grid-template-columns: 190px minmax(0, 1fr) 330px;
+  gap: 18px; padding: 18px 22px 40px; align-items: start;
+}
+
+
+/* 左侧分类 */
+.rail { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 18px; }
+.rail button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px 12px; border: 0; border-radius: 14px; cursor: pointer;
+  background: transparent; color: inherit; font: inherit; text-align: left;
+}
+.rail button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.rail button.on { background: var(--md-sys-color-secondary-container, #3b2d4a); color: var(--md-sys-color-on-secondary-container, #e9ddff); font-weight: 600; }
+
+/* 中间舞台 */
+.stage { min-width: 0; }
+.stage h2 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+.stage .lead { margin: 0 0 16px; font-size: 12.5px; opacity: .62; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; }
+.cell {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 14px 8px 10px; border-radius: 18px; cursor: pointer; font: inherit; color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  background: var(--md-sys-color-surface-container, #1d1a22);
+}
+.cell:hover { border-color: var(--md-sys-color-outline, #938f99); }
+.cell.on { border-color: var(--md-sys-color-primary, #cfbcff); background: color-mix(in srgb, var(--md-sys-color-primary, #cfbcff) 16%, transparent); }
+.cell span { font-size: 10.5px; opacity: .66; font-family: ui-monospace, Consolas, monospace; }
+.cell .shape { background: var(--md-sys-color-primary, #cfbcff); }
+
+/* 色板 */
+.rows { display: flex; flex-direction: column; gap: 18px; }
+.row { display: flex; flex-direction: column; gap: 9px; }
+.row > label { font-size: 11px; letter-spacing: .08em; opacity: .55; font-weight: 700; }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sw { width: 38px; height: 38px; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; padding: 0; }
+.sw span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--sw); }
+.sw.on { border-color: var(--md-sys-color-on-surface, #e7e0e8); }
+input[type="color"] { width: 42px; height: 38px; border: 1px solid color-mix(in srgb, currentColor 24%, transparent); border-radius: 10px; background: none; cursor: pointer; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  white-space: nowrap;
+  padding: 6px 13px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12.5px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: transparent; color: inherit;
+}
+.pill.on { background: var(--md-sys-color-primary, #cfbcff); color: var(--md-sys-color-on-primary, #381e72); border-color: transparent; font-weight: 600; }
+/* 配色方案槽位：一颗种子色圆点 + 十六进制；✕ 是独立按钮，贴在药丸右缘 */
+.pal-row { align-items: center; }
+.pal { display: inline-flex; align-items: center; gap: 3px; }
+.pal-pick { width: 15px; height: 15px; margin: 0; accent-color: var(--md-sys-color-primary, #cfbcff); cursor: pointer; flex: 0 0 auto; }
+.pal-use { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.pal-sw { width: 13px; height: 13px; border-radius: 50%; background: var(--sw); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent); }
+.pal-del { border: 0; background: none; color: inherit; opacity: .4; cursor: pointer; font-size: 11px; line-height: 1; padding: 2px 4px; border-radius: 6px; }
+.pal-del:hover { opacity: 1; color: var(--md-sys-color-error, #ffb4ab); }
+.pal-add:disabled { opacity: .4; cursor: not-allowed; }
+
+/* 动效演示 */
+.demo { margin-top: 18px; padding: 22px; border-radius: 22px; background: var(--md-sys-color-surface-container, #1d1a22); }
+.morph-row { display: flex; gap: 26px; align-items: center; justify-content: center; }
+.morph-row .shape { background: var(--md-sys-color-tertiary, #efb8c8); transition: clip-path .45s cubic-bezier(.2, 0, 0, 1); }
+.morph-shape { display: inline-flex; }
+
+/* 组件清单 */
+.toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; }
+.toggle { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.demo-strip { display: block; line-height: 2.8; }
+/* 组件在 flex 里固有宽度会被算成 0（block 里正常），所以这一条不能改成 flex */
+.demo-strip > * { vertical-align: middle; margin: 0 18px 0 0; }
+
+/* 右侧 brief */
+.brief { position: sticky; top: 18px; }
+.brief h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; font-weight: 700; }
+.brief pre {
+  margin: 0; padding: 14px; border-radius: 16px; overflow: auto; max-height: 60vh;
+  background: var(--md-sys-color-surface-container, #1d1a22); font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+}
+.brief .hint { margin: 10px 0 0; font-size: 11.5px; opacity: .5; }
+
+#designPreview { display: block; }
+
+/* 配色预览窗口：一个真的 <m3e-theme>，里面既有角色色卡也有真组件 */
+.color-preview {
+  display: block; padding: 16px; border-radius: 20px;
+  background: var(--md-sys-color-surface-container-low, #1b1920);
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--md-sys-color-on-surface, #e7e0e8);
+}
+.role-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.role { display: flex; flex-direction: column; gap: 3px; }
+.role-chip { height: 42px; border-radius: 12px; background: var(--role); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.role-name { font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; opacity: .7; }
+.role-hex { font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; opacity: .45; }
+/* 组件同样不能塞进 flex（m3e-button 固有宽度会被算成 0） */
+.preview-strip { display: block; line-height: 2.9; margin-bottom: 10px; }
+.preview-strip > * { vertical-align: middle; margin: 0 14px 0 0; }
+.card-body { padding: 14px 16px; font-size: 13px; line-height: 1.6; }
+.curve-block { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+
+/* 动效：两条真曲线 + 六条演示轨道 */
+.motion-panel { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; border-radius: 20px; background: var(--md-sys-color-surface-container, #1d1a22); }
+.curve-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.curve-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px;
+  border-radius: 16px; background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.curve-title { font-size: 10.5px; letter-spacing: .04em; opacity: .6; font-family: ui-monospace, Consolas, monospace; }
+.curve { color: var(--md-sys-color-primary, #cfbcff); max-width: 100%; height: auto; }
+.curve-meta { font-size: 11.5px; opacity: .62; }
+.curve-note { font-size: 10.5px; opacity: .45; text-align: center; line-height: 1.4; }
+.curve-card .spring-detail { align-self: stretch; margin-top: 2px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; opacity: .72; margin: 0; word-break: break-all; }
+
+.track-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 20px; }
+.track-group { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.track-head { font-size: 10.5px; letter-spacing: .08em; font-weight: 700; opacity: .5; margin: 0 0 4px; }
+.track-row {
+  display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 12px;
+  width: 100%; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent;
+  color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.track-row:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.track-name { font-size: 12px; opacity: .72; }
+.track-stage {
+  position: relative; height: 40px; border-radius: 10px; overflow: hidden;
+  background: var(--md-sys-color-surface-container-highest, #36323c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 9%, transparent);
+}
+.track-el {
+  position: absolute; left: 10px; top: 8px; width: 24px; height: 24px; border-radius: 7px;
+  background: var(--md-sys-color-primary, #cfbcff); transform-origin: center center;
+}
+.track-el[data-el="rotate"] { top: 18px; height: 5px; width: 26px; border-radius: 3px; }
+.track-el[data-el="stretch"] { transform-origin: left center; }
+.motion-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.play-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 12.5px; font-weight: 600; padding: 9px 18px; border-radius: 999px;
+  border: 0; cursor: pointer; white-space: nowrap;
+  background: var(--md-sys-color-primary, #cfbcff); color: var(--md-sys-color-on-primary, #381e72);
+}
+.play-btn:hover { filter: brightness(1.06); }
+.motion-hint { font-size: 12px; opacity: .58; }
+
+/* 组件：仅列名的编目 */
+.names { display: flex; flex-wrap: wrap; gap: 6px; }
+.names .name { font-size: 10.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); opacity: .68; font-family: ui-monospace, Consolas, monospace; }
+
+/* 自检表格 */
+.table-wrap {
+  margin-top: 16px; max-height: 46vh; overflow: auto; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: var(--md-sys-color-surface-container-low, #1b1920);
+}
+/* border-collapse: collapse 会让 sticky 表头的底色和边框失效（Chrome 老毛病），
+   于是表头透明、第一行从它底下穿过去 —— 截图里那种"表头和内容叠在一起"。
+   改成 separate + border-spacing: 0，把边框挪到 td 上，表头自己再抬一层。 */
+table.audit { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; table-layout: auto; }
+table.audit th {
+  position: sticky; top: 0; z-index: 1; white-space: nowrap;
+  background: var(--md-sys-color-surface-container-high, #26232b);
+  text-align: left; padding: 8px 10px; font-weight: 600;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 16%, transparent);
+}
+table.audit td { padding: 6px 10px; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); vertical-align: top; }
+/* 结论 / 实测这两列不该折行：折了每行都变成两行高，表就散了 */
+table.audit td:last-child, table.audit th:last-child { white-space: nowrap; }
+/* 判定色必须跟主题走：写死 #ff9d9d 这种粉红在深色底上够亮，换到浅色页面就只有 1.9:1 —— 完全看不清。
+   混 60% 的 on-surface 进去，深色下被提亮、浅色下被压暗，两个方向都保得住语义色相。
+   实测：ct-ok 11.7:1 → 6.5:1（浅色），ct-bad 9.7:1 → 6.3:1，都在 AA 之上。 */
+table.audit tr.bad td:last-child { color: color-mix(in srgb, #ff9d9d 30%, var(--md-sys-color-on-surface, currentColor)); }
+
+/* 中间区间（1101–1320）不堆叠，改把两侧列压窄。之前堆叠线定在 1240，
+   结果 1200 左右的笔记本窗口直接掉进单列——那是"提前投降"，不是响应式。
+   压窄之后 1101px 的舞台从 486px 抬到 573px，够排 4 列，三栏也还在。 */
+@media (max-width: 1320px) and (min-width: 1101px) {
+  .shell { grid-template-columns: 148px minmax(0, 1fr) 300px; }
+}
+/* 堆叠线回到 1100：再窄下去三栏就真的挤了，这时横排导航 + brief 置顶才合理。 */
+@media (max-width: 1100px) {
+  /* 窄屏不用 grid：直接一列 flex，rail 改成横排并取消 sticky。
+     之前只用 grid-template-columns: 1fr，被某些缩放/内嵌浏览器下的 sticky 叠到了内容上。 */
+  /* align-items: stretch 必须有：基础规则里的 start 会让 .stage 收缩到内容宽，
+     网格就只排得出三列、右边留一大片空白。 */
+  .shell { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 14px 16px 32px; }
+  .rail { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; order: 1; }
+  .rail button { width: auto; flex: 0 0 auto; white-space: nowrap; padding: 8px 12px; }
+  /* 窄屏把「已选 brief」提到内容上面：购物车跟着内容走，不能藏在页面最底下 */
+  .brief { position: static; order: 2; max-height: 30vh; overflow: auto; }
+  .brief pre { max-height: 22vh; }
+  .stage { order: 3; }
+}
+
+/* 组件目录 */
+.cat { margin-bottom: 22px; }
+.cat h3 { margin: 0 0 10px; font-size: 13px; font-weight: 650; display: flex; align-items: baseline; gap: 10px; }
+.hint-inline { font-size: 11px; opacity: .5; font-weight: 400; }
+.demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.demo-card { align-self: start; border-radius: 16px; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); background: var(--md-sys-color-surface-container, #1d1a22); overflow: hidden; }
+.demo-stage { height: 96px; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.demo-name { flex: 1 1 auto; min-width: 0; font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; opacity: .6; }
+.search { width: 100%; max-width: 320px; padding: 9px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); background: transparent; color: inherit; font: inherit; }
+.spring-detail { margin-top: 14px; font-size: 12px; opacity: .8; }
+.spring-detail summary { cursor: pointer; }
+/* 页面底色铺满：否则滚动时底部会露出一条比主题更暗的带子。
+   换浅色主题时必须跟着换，所以走 JS 写进来的 --page-surface。 */
+html, body { background: var(--page-surface, #121016); min-height: 100%; }
+
+/* 分类折叠 */
+details.cat { margin-bottom: 18px; }
+details.cat > summary { cursor: pointer; font-size: 13px; font-weight: 650; margin-bottom: 10px; list-style: none; display: flex; align-items: baseline; gap: 10px; }
+details.cat > summary::-webkit-details-marker { display: none; }
+details.cat > summary::before { content: '▾'; font-size: 10px; opacity: .6; }
+details.cat:not([open]) > summary::before { content: '▸'; }
+
+/* 卡片可选中 */
+.demo-card { cursor: pointer; transition: border-color .15s, background .15s; }
+.demo-card:hover { border-color: color-mix(in srgb, currentColor 30%, transparent); }
+.demo-card.is-picked { border-color: var(--md-sys-color-primary, #cfbcff); background: color-mix(in srgb, var(--md-sys-color-primary, #cfbcff) 14%, transparent); }
+.demo-card.is-picked .demo-name { color: var(--md-sys-color-primary, #cfbcff); opacity: 1; }
+
+/* 未做演示的分组 */
+.reason { margin-bottom: 14px; }
+.reason-label { display: block; font-size: 11.5px; opacity: .62; margin-bottom: 8px; }
+
+/* 语言切换 + 未渲染标记 */
+.lang-toggle { font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: transparent; color: inherit; }
+.lang-toggle:hover { border-color: var(--md-sys-color-primary, #cfbcff); color: var(--md-sys-color-primary, #cfbcff); }
+.demo-card { position: relative; }
+/* 徽标只是说明文字，绝不能吃点击：以前它盖在手势演示的「点我」盒子上（88×28 压住 154px 卡片的中心），
+   用户点正中什么都不会发生，四条手势演示看起来全坏了。实测移除 pointer-events 后 gestureName/phase 立刻正常。 */
+.demo-flag { position: absolute; top: 8px; left: 8px; font-size: 10px; padding: 2px 7px; border-radius: 999px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--md-sys-color-error, #ff9d9d) 20%, transparent);
+  color: var(--md-sys-color-error, #ffb4b4); }
+.demo-card.is-empty .demo-stage { opacity: .55; }
+.demo-flag.is-info { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; opacity: .7; }
+
+/* 右上角两个控件钉死：简介长度变化不能推动它们 */
+.bar { position: relative; padding-right: 280px; overflow: hidden; }
+.bar-actions { position: fixed; top: 16px; right: 22px; z-index: 50; margin: 0; display: flex; align-items: center; gap: 10px; }
+.brand { flex: 1 1 auto; min-width: 0; }
+.brand p { margin: 4px 0 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) { .bar { padding-right: 210px; } .bar-actions { gap: 8px; } }
+
+/* 语言切换：中文 | English 分段控件 */
+.lang-switch { display: inline-flex; padding: 3px; border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.lang-switch button { font: inherit; font-size: 12px; line-height: 1; padding: 7px 12px; border: 0; border-radius: 999px; background: transparent; color: inherit; opacity: .6; cursor: pointer; white-space: nowrap; }
+.lang-switch button.on { background: color-mix(in srgb, currentColor 18%, transparent); opacity: 1; font-weight: 600; }
+
+/* m3e-button 不能直接做 flex 项（固有宽度算成 0），套一层普通 div */
+.copy-wrap { flex: none; width: max-content; display: block; }
+
+/* 横向不许溢出：某个长内容把 scrollWidth 撑到 1466，会连带把右上角控件带出视口 */
+/* 横向裁剪用 clip 而不是 hidden：hidden 会把这一轴的 visible 变成 auto，
+   body 于是自己变成滚动容器（computed overflow: hidden auto），内容一变高就长出
+   第二条滚动条，把整个布局挤窄、卡片从 4 列掉到 3 列。clip 不建立滚动容器。 */
+html, body { overflow-x: clip; }
+m3e-theme#shell { max-width: 100vw; overflow-x: clip; }
+.brief pre, .demo-stage, .names, .reason { min-width: 0; }
+
+.copy-btn { font: inherit; font-size: 12.5px; font-weight: 600; padding: 9px 16px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--page-primary, #cfbcff); color: var(--page-on-primary, #381e72); white-space: nowrap; }
+.copy-btn:hover { filter: brightness(1.06); }
+
+/* 右下角：页面配色 */
+.page-theme { position: fixed; right: 22px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.page-theme-toggle {
+  width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 0; cursor: pointer; padding: 0;
+  background: var(--page-primary-container, #e8ddff); color: var(--page-on-primary-container, #21005d);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  transition: transform .18s cubic-bezier(.2, 0, 0, 1);
+}
+.page-theme-toggle:hover { transform: scale(1.05); }
+.page-theme-panel {
+  width: 246px; padding: 14px; border-radius: 18px; display: flex; flex-direction: column; gap: 7px;
+  background: var(--md-sys-color-surface-container-high, #26232b); color: var(--md-sys-color-on-surface, #e7e0e8);
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+}
+.page-theme-panel[hidden] { display: none; }
+.page-theme-title { font-size: 12px; font-weight: 700; letter-spacing: .04em; opacity: .78; }
+.page-theme-label { font-size: 10.5px; letter-spacing: .08em; font-weight: 700; opacity: .5; margin-top: 4px; }
+.page-theme-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.page-theme-swatches button { width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid transparent; background: var(--sw); }
+.page-theme-swatches button.on { border-color: currentColor; }
+.page-theme-swatches input[type="color"] { width: 28px; height: 24px; border-radius: 7px; border: 1px solid color-mix(in srgb, currentColor 24%, transparent); background: none; cursor: pointer; padding: 0; }
+.page-theme-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.page-theme-pills button, .page-theme-pills span {
+  display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 11.5px; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: transparent; color: inherit; opacity: .8;
+}
+.page-theme-pills button.on, .page-theme-pills span.on { background: var(--page-primary, #cfbcff); color: var(--page-on-primary, #381e72); border-color: transparent; opacity: 1; font-weight: 600; }
+.page-theme-note { margin: 2px 0 0; font-size: 10.5px; opacity: .5; line-height: 1.5; }
+
+/* 明暗切换时底色渐变一下，别硬闪 */
+m3e-theme#shell { transition: background-color .22s ease; }
+@media (max-width: 720px) { .page-theme { right: 14px; bottom: 14px; } .page-theme-panel { width: 220px; } }
+
+/* ---- 对比度体检 ---- */
+.ct-sample {
+  display: inline-grid; place-items: center; width: 34px; height: 26px; border-radius: 7px;
+  font: 600 12px/1 -apple-system, "Segoe UI", sans-serif;
+}
+.contrast-table td:first-child { width: 48px; }
+.ct-pair { display: block; margin-top: 2px; opacity: .45; font-size: 10px; }
+table.audit td.ct-ok { color: color-mix(in srgb, #9dd7a4 30%, var(--md-sys-color-on-surface, currentColor)); }
+table.audit td.ct-bad { color: color-mix(in srgb, #ff9d9d 30%, var(--md-sys-color-on-surface, currentColor)); }
+.ct-warn { color: color-mix(in srgb, #ffcf9d 30%, var(--md-sys-color-on-surface, currentColor)); }
+
+/* ---- 令牌 ---- */
+.tk-body { display: flex; flex-direction: column; gap: 1px; margin: 0 0 16px; }
+/* 名字占满、值靠右；有值很长时自己省略，不把行撑爆 */
+.tk-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 5px 8px; border: 0; border-radius: 8px; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.tk-row:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.tk-sw {
+  flex: none; width: 16px; height: 16px; border-radius: 5px; background: var(--sw);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+}
+.tk-name { flex: 1 1 auto; min-width: 0; font-size: 11.5px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-value { flex: 0 1 auto; max-width: 56%; text-align: right; font-size: 11px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-semantic { margin-bottom: 18px; }

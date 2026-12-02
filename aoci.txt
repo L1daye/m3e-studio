@@ -1,0 +1,7 @@
+#AOCI-ROOT-MANIFEST: 1
+#Format-Version: cognition-volumes/v1
+#Locale: en-US
+#Project: A zero-build browser picker for the Material 3 Expressive design language: shapes, color, motion, components and type, exported as one brief JSON that a model then implements by hand.
+#Global-Invariants: - Runtime is fully offline: every import resolves through the local import map and the page never calls MCP; manifest.json and shapes.json are build-time artifacts. - Nothing is fabricated: previews are real @m3e/web elements or their own clip-path data, never screenshots or invented values. - The brief and the page theme are separate concerns: the brief constrains the model, the page theme paints only the studio shell. - dsh-m3e-mcp probes and spawns the Studio server on 4317 and ships a vendored copy of this directory as its studio/.
+#Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
+#Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled
