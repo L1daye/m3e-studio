@@ -9,8 +9,7 @@ npm run studio        # http://127.0.0.1:4317/
 
 `npm run studio` 只要有 Node（`dev/serve.mjs` 只用 `node:http`）。要 Node 22 的是另两处：`node dev/cdp-anim.mjs`（用全局 `WebSocket`）和 `npm run manifest`（`@m3e/mcp` 的 `engines` 是 `>=22`）。`start-studio.cmd` 只查 `node` 在不在，不查版本。`manifest.json` 和 `tokens.json` 已经在库里，装完依赖就能跑；`npm run manifest` 只在组件清单变了时才重跑，它默认读隔壁仓的 `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js`，单仓跑会直接报错退出，用 `M3E_CLI` 换路径。
 
-<!-- TODO: 截图待补。`npm run studio` 后打开 http://127.0.0.1:4317/?view=shape，深色配色，选 3-4 个剪影，
-     截整屏存为 assets/screenshot-hero.png，再把这一行换成 ![形状页选剪影与右栏 brief](assets/screenshot-hero.png) -->
+![M3E Studio 的八个页面：形状、配色、对比度、动效、组件、字体、令牌、自检，右栏始终是导出的 brief](docs/views.jpg)
 
 ## 它是什么
 
@@ -20,6 +19,10 @@ npm run studio        # http://127.0.0.1:4317/
 - **预览是真的**：每个形状、每个组件都是 `@m3e/web` 的自定义元素或它自己的 clip-path 数据，
   不是截图、不是录屏。换配色是 `m3e-theme` 现场算的整套角色色。
 - **运行期零外网**：`importmap` 全部指向本地 `node_modules`；manifest 是构建产物，页面不调 MCP。
+
+点卡片右下角的 ⤢ 展开：上面是实时预览，下面是组件名和可以直接抄走的 HTML。
+
+![组件页展开一张卡：中间是实时预览，下面一行是该组件的 HTML 标记](docs/component-expanded.jpg)
 
 ## brief 怎么用
 
