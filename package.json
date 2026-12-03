@@ -1,7 +1,7 @@
 {
   "name": "m3e-studio",
   "version": "1.0.0",
-  "description": "",
+  "description": "A zero-build browser picker for Material 3 Expressive: choose shapes, colour, motion, components and type, then export one brief JSON that constrains a model's implementation.",
   "main": "index.js",
   "keywords": [],
   "author": "",
