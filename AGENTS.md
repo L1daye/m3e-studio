@@ -160,7 +160,7 @@ node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 pr
 - **端口 4317 是契约**：`package.json` 的 `studio` 脚本、桥的 `studioUrl` 默认值、`start-studio.cmd` 打开的地址，三处必须一致。
 - **`dev/serve.mjs` 的 argv 是 `(root, port)`**：桥就是这么 spawn 它的（`spawn(node, [entry, dir, port])`）。参数顺序一换，桥会静默服务错目录。
 - 桥在**运行期**只**探活、沿用、spawn**，不代理、不读源码。
-- **但它在发版前打包。** `dsh-m3e-mcp` 的 `npm run vendor` 会把本目录按 `index.html` 的 import map 裁成它包内的 `studio/`（375 个文件 / 8.4 MB），`files` 白名单里带着 `studio/` 和 `host/studio-serve.mjs`。装成插件后桥拉的是那份副本、入口是 `host/studio-serve.mjs`；只有并排放着开发时才是本目录的 `dev/serve.mjs`。**所以本目录改完必须回 `dsh-m3e-mcp` 重跑 `npm run vendor`**，否则随包发出去的是旧站。
+- **但它在发版前打包。** `dsh-m3e-mcp` 的 `npm run vendor` 会把本目录按 `index.html` 的 import map 裁成它包内的 `studio/`（377 个文件 / 8.4 MB），`files` 白名单里带着 `studio/` 和 `host/studio-serve.mjs`。装成插件后桥拉的是那份副本、入口是 `host/studio-serve.mjs`；只有并排放着开发时才是本目录的 `dev/serve.mjs`。**所以本目录改完必须回 `dsh-m3e-mcp` 重跑 `npm run vendor`**，否则随包发出去的是旧站。
 
 ## 已知未修（都实测过，改之前先想清楚代价）
 
