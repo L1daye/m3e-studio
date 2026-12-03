@@ -1,5 +1,7 @@
 # M3E Studio
 
+简体中文 · [English](README.en.md)
+
 挑定形状、配色、动效和字阶，导出一份 brief JSON 当约束，模型照着实现。
 
 ```powershell
