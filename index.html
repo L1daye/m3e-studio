@@ -129,7 +129,7 @@
       </svg>
       <span class="boot-text">M3E Studio</span>
     </div>
-    <!-- 真错误才报：ResizeObserver 的环回告警、Script error 这类浏览器噪声不影响渲染，
+    <!-- 真错误才报：ResizeObserver 的环回告警、Script error、外部域的资源失败都不影响渲染，
          以前把它们也当成"启动失败"挂一条红条，属于自欺欺人的告警。 -->
     <script>
       // 看门狗必须写在模块外面：app.js 自己挂了，它里面的兜底也跟着挂。
@@ -138,8 +138,12 @@
         const message = String(event.message || '')
         if (/ResizeObserver loop|Script error\.?/i.test(message)) return
         const target = event.target
+        // 资源失败只认自己这份站：外部域（浏览器扩展、系统或代理注入的 Google Fonts 之类）
+        // 加载不上不影响渲染，挂一条红条只会让人以为装坏了。
+        const resource = target && (target.src || target.href)
+        if (!message && resource && !String(resource).startsWith(location.origin + '/')) return
         if (target && target.src) window.__m3eBoot.problems.push('资源加载失败：' + target.src)
-        const what = message || (target && (target.src || target.href)) || 'unknown'
+        const what = message || resource || 'unknown'
         // 同一个 URL 不要既算"资源加载失败"又原样再进一次 —— 这段文案是给人截图报障用的，
         // 同一个地址打印两遍只会更难读（实测 app.js 404 会得到 "...app.js http://.../app.js"）
         const problems = window.__m3eBoot.problems
