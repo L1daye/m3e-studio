@@ -11,6 +11,8 @@ npm run studio        # http://127.0.0.1:4317/
 
 `npm run studio` 只要有 Node（`dev/serve.mjs` 只用 `node:http`）。要 Node 22 的是另两处：`node dev/cdp-anim.mjs`（用全局 `WebSocket`）和 `npm run manifest`（`@m3e/mcp` 的 `engines` 是 `>=22`）。`start-studio.cmd` 只查 `node` 在不在，不查版本。`manifest.json` 和 `tokens.json` 已经在库里，装完依赖就能跑；`npm run manifest` 只在组件清单变了时才重跑，它默认读隔壁仓的 `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js`，单仓跑会直接报错退出，用 `M3E_CLI` 换路径。
 
+`HOST` 可以把绑定地址从 `127.0.0.1` 挪走（容器、端口转发）。端口写死在 `package.json` 的 `studio` 脚本里，是 4317——桥的 `studioUrl` 默认指的也是这个数，改一处就得两处一起改。
+
 ![M3E Studio 的八个页面：形状、配色、对比度、动效、组件、字体、令牌、自检，右栏始终是导出的 brief](docs/views.jpg)
 
 ## 它是什么
@@ -22,7 +24,7 @@ npm run studio        # http://127.0.0.1:4317/
   不是截图、不是录屏。换配色是 `m3e-theme` 现场算的整套角色色。
 - **运行期零外网**：`importmap` 全部指向本地 `node_modules`；manifest 是构建产物，页面不调 MCP。
 
-点卡片右下角的 ⤢ 展开：上面是实时预览，下面是组件名和可以直接抄走的 HTML。
+点卡片名字行末尾的 ⤢ 展开：上面是实时预览，下面是组件名和可以直接抄走的 HTML。弹层类演示那一位是 ▶，因为展开它们走的是浮层，不是舞台。
 
 ![组件页展开一张卡：中间是实时预览，下面一行是该组件的 HTML 标记](docs/component-expanded.jpg)
 
@@ -33,7 +35,11 @@ npm run studio        # http://127.0.0.1:4317/
 **一、值要原样喂给 `<m3e-theme>`。** `color` / `variant` / `contrast` / `scheme` / `motion` 是它的属性名，
 一个字符都不用改。模型自作主张换个种子色，这份 brief 就白挑了。
 
-**一之二、`palettes[]` 有几套，就让模型把切换器做出来。** 配色页可以把挑好的方案存下来、勾选若干套一起导出：
+`spring` 是唯一没有同名属性的字段：`<m3e-theme>` 上没有它，所以取它代表的那两条 token——
+`--md-sys-motion-spring-<speed>-spatial` 与 `--md-sys-motion-spring-<speed>-effects`，speed 取 `fast` / `default` / `slow`——
+用它们的时长和曲线写过渡。
+
+**二、`palettes[]` 有几套，就让模型把切换器做出来。** 配色页可以把挑好的方案存下来、勾选若干套一起导出：
 
 ```json
 "palettes": [
@@ -46,12 +52,12 @@ npm run studio        # http://127.0.0.1:4317/
 `<m3e-theme>`。`palettes` 是空数组就按顶层的 `color` / `variant` / `contrast` / `scheme` 做单套。
 预览永远只显示一套——多套是交给模型的，不是给预览用的。
 
-**二、`components[]` 是特征引擎，不是白名单。** 对照做过两轮：只给一句话的模型用了 14 个组件、
+**三、`components[]` 是特征引擎，不是白名单。** 对照做过两轮：只给一句话的模型用了 14 个组件、
 1284 行、零形状；给了 brief 的用了 53 个、2106 行、8 个形状。多出来的东西——队列面板的拖拽档位、
 设置里的 tabs、fab 菜单、snackbar——没有一条是"要有动效"逼出来的，全是清单逼出来的：
 **清单越长，模型越会主动找地方把它们用上。** 所以挑组件时想清楚，你挑的每一个都会出现在成品里。
 
-**三、`constraints[]` 是铁律，尤其是配色那三条。** 主题能管住令牌的值，管不住模型拿到令牌之后干什么。
+**四、`constraints[]` 是铁律，尤其是配色那三条。** 主题能管住令牌的值，管不住模型拿到令牌之后干什么。
 实测最常见的破坏方式是：
 
 ```css
@@ -88,6 +94,7 @@ background: linear-gradient(148deg, var(--md-sys-color-primary-container),
 
 ## 怎么读
 - color / variant / contrast / scheme / motion → 原样喂给 <m3e-theme> 的同名属性，一个字符都不改
+- spring → 没有同名属性；取 --md-sys-motion-spring-<speed>-spatial 与 --md-sys-motion-spring-<speed>-effects（speed: fast / default / slow）的时长与曲线
 - palettes[] → 多于一套时，在应用里做一个配色切换（设置页单选或顶栏切换），每套四个值照样原样喂 <m3e-theme>；空数组就按顶层那四个字段做单套
 - font.{family,size,weight} → 全局字体，写在 body 上
 - shapes[] → <m3e-shape name="…">，或按这些剪影做容器轮廓
@@ -107,7 +114,7 @@ background: linear-gradient(148deg, var(--md-sys-color-primary-container),
 ## 两个踩过的坑
 
 1. `importmap` 漏一条映射不是"少一个图标"，而是整个模块图解析失败、整页白屏。页头那段内联脚本会把
-   失败原因直接印在页面上，省得翻控制台。`@m3e/web/core`、`core/a11y`、`core/bidi`、`lit-element/` 都要显式映射。
+   失败原因直接印在页面上，省得翻控制台。每条子路径都要自己一条：`@m3e/web/` 那条通配兜不住 `core`、`core/a11y`、`core/bidi`、`core/anchoring`、`core/layout`、`core/platform`，而 `lit` / `lit-element/` / `lit-html/` 是另外几个裸包名。`index.html` 里逐条手写。
 2. `m3e-shape` 在当前 Chromium 里只应用宿主样式，内部 `:host([name])` 的 `clip-path` 与容器色没生效。
    所以预览不依赖组件内部渲染：启动时把组件自己注入的 `clip-path` 读出来，用普通元素渲染，
    数据仍来自组件，显示层自己控制。
@@ -122,13 +129,13 @@ background: linear-gradient(148deg, var(--md-sys-color-primary-container),
 ## 剪影为什么固化到 shapes.json
 
 m3e-shape 的 clip-path 不是静态字符串，是运行时按 SVG 路径采样算出来的，藏在 shadow 样式里——
-有的浏览器放在 <style> 标签里，有的放进 doptedStyleSheets，读不到就整片显示成方块。
+有的浏览器放在 <style> 标签里，有的放进 adoptedStyleSheets，读不到就整片显示成方块。
 所以形状页有一个「固化剪影到 shapes.json」按钮：把当前读到的 35 个多边形 POST 给 dev server（/bake），
 落盘成 shapes.json。之后页面**优先读文件**，只有缺的才现场去抠。换浏览器、清缓存、断网都不影响。
 
 shapes.json 是构建产物，可以进版本库；重新生成只需要在能正常渲染的浏览器里点一次那个按钮。
 
-动过代码就跑 `node dev/cdp-anim.mjs`：开一个无头 Chrome，按段断言，用退出码表态。其余约束和踩过的坑在 `AGENTS.md`。
+动过代码就跑 `node dev/cdp-anim.mjs`：开一个无头 Chrome，按七段走一遍（boot、deeplink、views、tokens、contrast、flip、overlay），打一行汇总、用退出码表态——非零就代表至少有一条断言没过。`--list` 列段名，`--only flip` 只跑一段，`--port 9350` 避免两次并发撞端口。其余约束和踩过的坑在 `AGENTS.md`。
 
 ## License
 

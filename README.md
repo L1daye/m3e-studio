@@ -11,6 +11,8 @@ npm run studio        # http://127.0.0.1:4317/
 
 `npm run studio` needs nothing beyond Node (`dev/serve.mjs` only uses `node:http`). Node 22 is required by two other things: `node dev/cdp-anim.mjs` (global `WebSocket`) and `npm run manifest` (`@m3e/mcp` declares `engines` `>=22`). `start-studio.cmd` only checks that `node` exists, not its version. `manifest.json` and `tokens.json` are committed, so the app runs as soon as dependencies are installed; `npm run manifest` is only needed when the component list changes. It reads the CLI from the sibling checkout at `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js` by default and exits with an error in a standalone clone — point `M3E_CLI` at another path to override.
 
+`HOST` moves the bind address off `127.0.0.1` (containers, port forwarding). The port comes from the `studio` script in `package.json` and is 4317 — the same number the bridge's default `studioUrl` points at, so changing one means changing both.
+
 ![The eight M3E Studio pages — shapes, colour, contrast, motion, components, type, tokens, audit — with the exported brief always on the right](docs/views.jpg)
 
 ## What it is
@@ -22,7 +24,7 @@ npm run studio        # http://127.0.0.1:4317/
   not a screenshot, not a screen recording. Changing the palette makes `m3e-theme` derive the whole role set on the spot.
 - **Zero network at runtime.** Every `importmap` entry points at the local `node_modules`; the manifest is a build artifact and the page never calls MCP.
 
-Clicking ⤢ in a card's corner expands it: live preview above, component name and copy-ready HTML below.
+Clicking the ⤢ at the end of a card's name row expands it: live preview above, component name and copy-ready HTML below. Modal demos carry ▶ instead, because expanding them opens the overlay rather than the stage.
 
 ![An expanded component card: live preview in the middle, the component's HTML on the line below](docs/component-expanded.jpg)
 
@@ -32,6 +34,10 @@ The rail on the left has eight pages; whatever you pick lands in the brief, and 
 
 **1. Feed the values to `<m3e-theme>` unchanged.** `color` / `variant` / `contrast` / `scheme` / `motion` are its attribute names —
 not one character should change. A model that substitutes its own seed colour has thrown the brief away.
+
+`spring` is the one field with no matching attribute: `<m3e-theme>` has none, so take the two tokens it stands for —
+`--md-sys-motion-spring-<speed>-spatial` and `--md-sys-motion-spring-<speed>-effects`, with speed one of `fast` / `default` / `slow` —
+and use their durations and curves for your transitions.
 
 **2. One theme switcher per entry in `palettes[]`.** The colour page can save the palettes you like and export several at once:
 
@@ -87,6 +93,7 @@ Below is a brief exported from m3e-studio. It is the constraint for this impleme
 
 ## How to read it
 - color / variant / contrast / scheme / motion → feed straight into the same-named <m3e-theme> attributes, character for character
+- spring → no matching attribute; read --md-sys-motion-spring-<speed>-spatial and --md-sys-motion-spring-<speed>-effects (speed: fast / default / slow) and use their duration and easing
 - palettes[] → with more than one entry, build a theme switcher (radio group in settings or a top-bar toggle) and feed each set's four values to <m3e-theme>; an empty array means a single theme from the four top-level fields
 - font.{family,size,weight} → global type, set on body
 - shapes[] → <m3e-shape name="…">, or use these silhouettes as container outlines
@@ -105,7 +112,7 @@ renders the default style, and you will blame the brief.
 ## Two traps we hit
 
 1. A missing `importmap` entry is not "one icon short" — the whole module graph fails to resolve and the page goes blank. The inline script in the page head
-   prints the reason on screen so you do not have to open the console. `@m3e/web/core`, `core/a11y`, `core/bidi` and `lit-element/` all need explicit mappings.
+   prints the reason on screen so you do not have to open the console. Every subpath needs its own entry: the `@m3e/web/` wildcard does not cover `core`, `core/a11y`, `core/bidi`, `core/anchoring`, `core/layout` or `core/platform`, and `lit` / `lit-element/` / `lit-html/` are separate bare specifiers. `index.html` maps each one by hand.
 2. `m3e-shape` only applies host styles in current Chromium; the internal `:host([name])` `clip-path` and container colour do not take effect.
    So the preview does not rely on the component rendering itself: at boot it reads the `clip-path` the component injects and renders it with plain elements.
    The data still comes from the component; the display layer is ours.
@@ -126,7 +133,7 @@ which writes `shapes.json`. From then on the page **prefers the file** and only 
 
 `shapes.json` is a build artifact and can be committed; regenerating it takes one click in a browser that renders correctly.
 
-After touching code, run `node dev/cdp-anim.mjs`: it opens headless Chrome, asserts section by section and reports through its exit code. Further constraints and traps live in `AGENTS.md`.
+After touching code, run `node dev/cdp-anim.mjs`: it opens headless Chrome, walks seven sections (boot, deeplink, views, tokens, contrast, flip, overlay), prints one summary line and answers with its exit code — non-zero means at least one assertion failed. `--list` names the sections, `--only flip` runs one, `--port 9350` avoids a clash when two runs overlap. Further constraints and traps live in `AGENTS.md`.
 
 ## License
 
