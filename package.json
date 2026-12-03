@@ -12,7 +12,8 @@
   },
   "scripts": {
     "studio": "node dev/serve.mjs . 4317",
-    "manifest": "node scripts/gen-manifest.mjs"
+    "manifest": "node scripts/gen-manifest.mjs",
+    "check-brief": "node scripts/check-brief.mjs"
   },
   "type": "module"
 }

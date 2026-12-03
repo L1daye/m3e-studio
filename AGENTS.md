@@ -18,10 +18,11 @@ styles.css          全部样式：三栏布局、卡片网格与 FLIP、弹层�
 manifest.json       构建产物：145 个组件 + 35 个形状名（gen-manifest 生成，不要手改）
 shapes.json         构建产物：35 个 clip-path 多边形（/bake 写回，不要手改）
 tokens.json         构建产物：3130 条组件级 CSS 变量（gen-manifest 生成，423KB，只在令牌页搜索时懒加载）
-package.json        两个依赖（@m3e/web、@m3e/icons）+ 两个脚本（studio / manifest）
+package.json        两个依赖（@m3e/web、@m3e/icons）+ 三个脚本（studio / manifest / check-brief）
 dev/serve.mjs       零依赖静态服务器 + POST /bake（把剪影落盘到 shapes.json）
 dev/cdp-anim.mjs    一次性 CDP 探针：验证展开高度曲线、读菜单浮层状态
 scripts/gen-manifest.mjs  构建期用 @m3e/mcp 生成 manifest.json
+scripts/check-brief.mjs   给消费方用的核对脚本：拿一份 brief 去查一个项目有没有照做（逐行正则，不解析 AST）
 start-studio.cmd    双击启动（检查 node / node_modules → 开浏览器 → npm run studio）
 ```
 
@@ -35,14 +36,14 @@ start-studio.cmd    双击启动（检查 node / node_modules → 开浏览器 �
 2. 刷新页面肉眼比对（这个项目的需求都是截图提的，有些东西验也只验得回截图）。
 
 ```powershell
-node dev/cdp-anim.mjs                  # 全部六段
+node dev/cdp-anim.mjs                  # 全部七段
 node dev/cdp-anim.mjs --list           # 段名：boot deeplink views tokens contrast flip overlay
 node dev/cdp-anim.mjs --only flip      # 只跑一段（改动画时）
 node dev/cdp-anim.mjs --port 9350      # 并发跑时必换端口（默认 9339）
 node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 profile 事后翻查
 ```
 
-六段各管什么：
+七段各管什么：
 
 | 段 | 断言 | 关键判据 |
 |---|---|---|
@@ -62,13 +63,14 @@ node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 pr
 
 所以：**不要说"改好了"，除非 46 项全绿。**
 
-## 五条硬事实（都是踩出来的）
+## 六条硬事实（都是踩出来的）
 
 1. **import map 掉一条 = 整页白屏，不是少一个图标。** 整个模块图解析失败，`app.js` 一行都不会执行。`@m3e/web/core`、`core/a11y`、`core/bidi`、`lit`、`lit-element/`、`lit-html/` 必须显式映射 —— 这些是子路径，`@m3e/web/` 那条通配不会替你兜住它们。
 2. **`m3e-shape` 只应用宿主样式**，内部 `:host([name])` 的 `clip-path` 和容器色在当前 Chromium 里不生效。所以预览不依赖组件内部渲染：把组件自己注入的 `clip-path` 读出来，用普通 `<span>` 渲染。数据仍然来自组件，显示层自己控制。
 3. **读剪影的位置有两种**：shadow 里的 `<style>` 标签，或 `adoptedStyleSheets`。只读前者在支持的浏览器上一个都读不到 —— 整片形状变方块。`styleTexts()` 两个都读。
 4. **`m3e-theme` 不是同步改 token**：它自己排一帧再写 inline style。`setAttribute` 之后立刻 `getComputedStyle` 读到的一定是**上一套** —— 这就是"选 expressive 却看到 standard 曲线"的根因。`waitForSprings()` 轮询到签名真的变了才重画。
 5. **`@m3e/mcp` 只在构建期用一次**。页面运行期不联网、不调 MCP。`manifest.json` 是产物，不是实时数据。
+6. **brief 里不许出现 `auto`。** `scheme: "auto"` 是唯一一个「由读者决定结果」的字段：消费端按 `prefers-color-scheme` 解析，同一份 brief 在一台亮色系统上和在暗色系统上算出两套 role，看上去像「两边算法不一致」。所以 `brief()` 里先用 `settleScheme()` 落成 `light`/`dark`，原意另存 `schemeIntent`。同理 `generatedBy` 必须带 `@m3e/web` 的版本——配色映射在那个库里，不记版本，「同一个种子」就没有锁死。
 
 ## 为什么这么写（改之前先看这条）
 

@@ -111,6 +111,21 @@ window.addEventListener('error', (event) => {
 
 const manifest = await fetchJson('./manifest.json')
 
+// 同一份 brief 必须只有一种结果，所以它得记住自己是被哪一版主题算出来的：
+// (seed, variant, contrast) → role 的映射在 @m3e/web 里，版本一变，同一份 brief 换一套颜色。
+// 打包版（dsh-m3e-mcp 的 studio/）没有这两个文件，退回 unknown —— 宁可显形，也不装作知道。
+const buildInfo = await (async () => {
+  const lock = await fetchJson('./package-lock.json').catch(() => null)
+  const pkg = await fetchJson('./package.json').catch(() => null)
+  const pinned = lock && lock.packages && lock.packages['node_modules/@m3e/web']
+    ? lock.packages['node_modules/@m3e/web'].version : null
+  const range = pkg && pkg.dependencies ? pkg.dependencies['@m3e/web'] : null
+  return {
+    app: (pkg && pkg.version) || 'unknown',
+    theme: pinned || (range ? String(range).replace(/^[^0-9]*/, '') : 'unknown'),
+  }
+})()
+
 /* ---------------- 形状：读组件自己注入的 clip-path ---------------- */
 // m3e-shape 在当前 Chromium 里只应用宿主样式，内部 :host([name]) 的 clip-path / 容器色不生效。
 // 做法：批量挂一批带 name 的探针，等它把样式注入进 shadow DOM，再把 clip-path 抄出来。
@@ -226,6 +241,7 @@ const SPRING_SPEEDS = ['fast', 'default', 'slow']
 // 又还给了模型，选择器就不成立了。
 const PALETTE_KEY = 'm3e-studio:palettes'
 const PALETTE_CAP = 6
+const LIMIT_KEY = 'm3e-studio:limits'
 const PALETTE_CHOICES = { variant: VARIANTS, contrast: CONTRASTS, scheme: SCHEMES }
 
 const state = {
@@ -235,6 +251,9 @@ const state = {
   font: { family: 'system', size: 15, weight: 400 },
   color: '#7c5cff', variant: 'expressive', contrast: 'standard', scheme: 'dark', motion: 'expressive',
   spring: 'default',
+  // 数量预算：0 表示不限制。写成 constraints 里的 `shapes<=N` 而不是另起一个 budget 对象 ——
+  // brief 只能有一套约束语法，两套的话模型不知道该听哪套，检查脚本也要写两份。
+  limits: loadLimits(),
   // 存下来的几套候选配色；关掉页面也还在，选择器才有"来回比"的意义
   palettes: loadPalettes(),
   shapes: new Set(['4-leaf-clover', 'gem', 'sunny', 'very-sunny']),
@@ -550,17 +569,30 @@ const BRIEF_CONSTRAINTS = [
   'no-filter-hue-rotate-hsl-raw-hex',
   'use-every-listed-component',
 ]
+// brief 是给别人实现的约束，不能留「由读者决定」的字段。scheme 写 auto 时，真正的深浅
+// 由打开页面的那台机器决定（prefers-color-scheme）——同一份 brief 在两台机上算出两套颜色，
+// 看上去像"两边算法不一致"。所以导出时先把它落成具体值，原意另存为 schemeIntent。
+function settleScheme(value) {
+  if (value !== 'auto') return value
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+}
 function brief() {
+  const scheme = settleScheme(state.scheme)
   return {
-    color: state.color, variant: state.variant, contrast: state.contrast, scheme: state.scheme,
+    color: state.color, variant: state.variant, contrast: state.contrast, scheme,
+    ...(state.scheme === 'auto' ? { schemeIntent: 'auto' } : {}),
     motion: state.motion, spring: state.spring,
     // 勾选的那几套全部进 brief：模型据此在应用里做一个主题配色切换。
     // 一个都没勾时留空数组，模型就按上面那四个字段做单套。
     palettes: state.palettes.filter((item) => item.pick)
-      .map(({ color, variant, contrast, scheme }) => ({ color, variant, contrast, scheme })),
+      .map(({ color, variant, contrast, scheme: s }) => ({
+        color, variant, contrast, scheme: settleScheme(s),
+      })),
     font: { family: state.font.family, size: state.font.size, weight: state.font.weight },
     shapes: [...state.shapes], components: [...state.components],
-    constraints: [...BRIEF_CONSTRAINTS], generatedBy: 'm3e-studio',
+    constraints: [...BRIEF_CONSTRAINTS, ...limitConstraints()],
+    // 记名字也记版本：颜色是算出来的，不写清楚是谁按什么版本算的，"同一个种子"就没有锁死。
+    generatedBy: { name: 'm3e-studio', app: buildInfo.app, theme: `@m3e/web@${buildInfo.theme}` },
   }
 }
 
@@ -622,6 +654,50 @@ function loadPalettes() {
 }
 function savePalettes() {
   try { localStorage.setItem(PALETTE_KEY, JSON.stringify(state.palettes)) } catch { /* 隐私模式写不了，忽略 */ }
+}
+
+/* ---------------- 数量预算 ---------------- */
+// brief 只会「加」不会「减」：清单越长，模型越会找地方把每一条都用上。
+// 所以除了挑哪些，还要能说「最多几个」。0 表示不限制，此时不写进 brief —— 没设的约束
+// 不该出现在里面，否则模型会以为你在要求"最少 0 个"。
+function loadLimits() {
+  const zero = { shapes: 0, components: 0, roles: 0 }
+  try {
+    const raw = JSON.parse(localStorage.getItem(LIMIT_KEY) || 'null')
+    if (!raw || typeof raw !== 'object') return zero
+    const pick = (value) => {
+      const n = Math.trunc(Number(value))
+      return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 0
+    }
+    return { shapes: pick(raw.shapes), components: pick(raw.components), roles: pick(raw.roles) }
+  } catch { return zero }
+}
+function saveLimits() {
+  try { localStorage.setItem(LIMIT_KEY, JSON.stringify(state.limits)) } catch { /* 隐私模式写不了，忽略 */ }
+}
+// 预算写成约束串而不是另起 budget 对象：brief 只有 constraints 这一套约束语法。
+// 解析方（模型、scripts/check-brief.mjs）按 `key<=N` 读，加一条不需要改 schema。
+function limitConstraints() {
+  const limits = state.limits || {}
+  return ['shapes', 'components', 'roles']
+    .filter((key) => limits[key] > 0)
+    .map((key) => `${key}<=${limits[key]}`)
+}
+const LIMIT_FIELDS = [
+  { key: 'shapes', zh: '形状 ≤', en: 'Shapes ≤' },
+  { key: 'components', zh: '组件 ≤', en: 'Components ≤' },
+  { key: 'roles', zh: '角色 ≤', en: 'Roles ≤' },
+]
+function renderLimits() {
+  const box = document.getElementById('briefLimits')
+  if (!box) return
+  box.setAttribute('aria-label', state.lang === 'zh' ? '数量预算' : 'Quantity budget')
+  box.innerHTML = LIMIT_FIELDS.map(({ key, zh, en }) => {
+    const label = state.lang === 'zh' ? zh : en
+    return `<label class="limit"><span>${esc(label)}</span>
+      <input type="number" min="0" max="999" step="1" inputmode="numeric"
+             data-limit="${key}" value="${state.limits[key] || 0}" aria-label="${esc(label)}"></label>`
+  }).join('')
 }
 
 function colorView() {
@@ -2009,7 +2085,7 @@ function renderChrome() {
   renderPageThemeChrome()
 }
 
-function renderAll() { applyFont(); applyPreviewTheme(); renderChrome(); renderRail(); renderStage(); renderBrief() }
+function renderAll() { applyFont(); applyPreviewTheme(); renderChrome(); renderRail(); renderStage(); renderLimits(); renderBrief() }
 
 // 刷新要停在同一页。用 replaceState 而不是 pushState：切视图是同一页里的局部变化，
 // 塞进历史会让后退键变成"上一个视图"，那不是用户理解的后退。
@@ -2176,6 +2252,26 @@ stageBody.addEventListener('input', (event) => {
   requestAnimationFrame(paintColorPreview)
   renderBrief()
 })
+
+// 数量预算的输入框。只重画 brief，不重画输入框本身 —— 每敲一个字符就重建 DOM，
+// 光标会跳、连续输入会丢字（和输入法组合期不重渲染是同一条理由）。
+const limitsBox = document.getElementById('briefLimits')
+if (limitsBox) {
+  limitsBox.addEventListener('input', (event) => {
+    const field = event.target.closest('[data-limit]')
+    if (!field) return
+    const value = Math.max(0, Math.min(999, Math.trunc(Number(field.value) || 0)))
+    if (state.limits[field.dataset.limit] === value) return
+    state.limits[field.dataset.limit] = value
+    saveLimits()
+    renderBrief()
+  })
+  // 失焦时把越界的值写回真实的状态值，免得框里留着一个 brief 里并不存在的数字
+  limitsBox.addEventListener('change', (event) => {
+    const field = event.target.closest('[data-limit]')
+    if (field) field.value = state.limits[field.dataset.limit] || 0
+  })
+}
 
 document.getElementById('copyBrief').addEventListener('click', async (event) => {
   const button = event.currentTarget

@@ -111,6 +111,20 @@ background: linear-gradient(148deg, var(--md-sys-color-primary-container),
 ```
 
 
+## 做完之后怎么核对
+
+brief 是约束，但没有任何东西在执行它：模型跳过一行，页面照样渲染。`scripts/check-brief.mjs` 拿一份 brief 加一个项目，只回答一件事——每一条约束有没有落地。
+
+```powershell
+node scripts/check-brief.mjs brief.json --root ../my-app
+```
+
+它核对三条配色规则、`use-every-listed-component`、数量预算，以及 brief 本身自不自足。退出码 0 / 1，能直接接进 CI。它故意写得笨——逐行正则，不解析 AST——已知的误判边界都写在脚本注释里。
+
+**数量预算。** brief 只会加不会减：挑八个剪影，页面就有八个。JSON 上面那三格数字就是上限。`0` 表示不限制、什么都不写；填了数字就变成 `constraints[]` 里的 `shapes<=N` / `components<=N` / `roles<=N`——和散文规则同一条通道，不是另起一个 `budget` 对象。
+
+**两个让 brief 可复现的字段。** `scheme` 只会导出 `light` 或 `dark`，不会导出 `auto`：auto 等于让读它的那台机器决定深浅，同一份 brief 会算出两套配色。选了 auto 会另记一个 `schemeIntent: "auto"`。`generatedBy` 记下算这套色用的是哪一版 `@m3e/web`——配色映射在那个库里，版本是规格的一部分，不是脚注。
+
 ## 两个踩过的坑
 
 1. `importmap` 漏一条映射不是"少一个图标"，而是整个模块图解析失败、整页白屏。页头那段内联脚本会把

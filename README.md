@@ -109,6 +109,20 @@ renders the default style, and you will blame the brief.
 <device size / how many screens / data / interaction / acceptance criteria>
 ```
 
+## Checking what came back
+
+The brief is a constraint, but nothing enforces it: a model can skip a line and the page still renders. `scripts/check-brief.mjs` reads a brief plus a project and answers one question — did each constraint land.
+
+```powershell
+node scripts/check-brief.mjs brief.json --root ../my-app
+```
+
+It checks the three colour rules, `use-every-listed-component`, the numeric budgets, and whether the brief itself is self-contained. Exit code 0 or 1, so it drops straight into CI. It is deliberately dumb — line-based regexes, no AST — and its known edges are commented in the script.
+
+**Quantity budgets.** The brief only ever adds: pick eight silhouettes and the page gets eight. The three numbers above the JSON cap that. `0` means no limit and nothing is written; anything else becomes `shapes<=N`, `components<=N` or `roles<=N` inside `constraints[]` — the same channel as the prose rules, not a second `budget` object.
+
+**Two fields that make it reproducible.** `scheme` is exported as `light` or `dark`, never `auto`: auto lets the reader's machine decide, so one brief would produce two palettes. Picking auto still records `schemeIntent: "auto"`. `generatedBy` carries the `@m3e/web` version the palette was computed with — the colour mapping lives in that library, so the version is part of the spec, not a footnote.
+
 ## Two traps we hit
 
 1. A missing `importmap` entry is not "one icon short" — the whole module graph fails to resolve and the page goes blank. The inline script in the page head

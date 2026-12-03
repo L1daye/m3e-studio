@@ -267,6 +267,19 @@ input[type="color"] { width: 42px; height: 38px; border: 1px solid color-mix(in 
 /* 右侧 brief */
 .brief { position: sticky; top: 18px; }
 .brief h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; font-weight: 700; }
+/* 数量预算：三格数字，0 = 不限制。放在 brief 上方而不是另开一页 —— 它是这份 brief 的一部分，
+   填完立刻能在下面看到 constraints 多出几行。列宽只有 300px，所以关掉数字框的上下箭头。 */
+.brief-limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; }
+.brief-limits .limit { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; opacity: .8; min-width: 0; }
+.brief-limits input {
+  width: 100%; box-sizing: border-box; padding: 4px 6px; min-width: 0;
+  font: inherit; font-size: 11.5px; color: inherit;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 8px;
+}
+.brief-limits input::-webkit-outer-spin-button,
+.brief-limits input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.brief-limits input:focus-visible { outline: 2px solid var(--page-primary, #cfbcff); outline-offset: 1px; }
 .brief pre {
   margin: 0; padding: 14px; border-radius: 16px; overflow: auto; max-height: 60vh;
   background: var(--md-sys-color-surface-container, #1d1a22); font-family: ui-monospace, Consolas, monospace;
