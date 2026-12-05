@@ -9,7 +9,7 @@ npm install
 npm run studio        # http://127.0.0.1:4317/
 ```
 
-`npm run studio` needs nothing beyond Node (`dev/serve.mjs` only uses `node:http`). Node 22 is required by two other things: `node dev/cdp-anim.mjs` (global `WebSocket`) and `npm run manifest` (`@m3e/mcp` declares `engines` `>=22`). `start-studio.cmd` only checks that `node` exists, not its version. `manifest.json` and `tokens.json` are committed, so the app runs as soon as dependencies are installed; `npm run manifest` is only needed when the component list changes. It reads the CLI from the sibling checkout at `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js` by default and exits with an error in a standalone clone — point `M3E_CLI` at another path to override.
+`npm run studio` only uses Node's built-in HTTP server. `manifest.json` and `tokens.json` are committed, so the app runs as soon as dependencies are installed; `npm run manifest` is only needed when the component list changes. It reads the CLI from the sibling checkout at `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js` by default and exits with an error in a standalone clone — point `M3E_CLI` at another path to override.
 
 `HOST` moves the bind address off `127.0.0.1` (containers, port forwarding). The port comes from the `studio` script in `package.json` and is 4317 — the same number the bridge's default `studioUrl` points at, so changing one means changing both.
 
@@ -135,14 +135,6 @@ It checks the three colour rules, `use-every-listed-component`, the numeric budg
 
 **Two fields that make it reproducible.** `scheme` is exported as `light` or `dark`, never `auto`: auto lets the reader's machine decide, so one brief would produce two palettes. Picking auto still records `schemeIntent: "auto"`. `generatedBy` carries the `@m3e/web` version the palette was computed with — the colour mapping lives in that library, so the version is part of the spec, not a footnote.
 
-## Two traps we hit
-
-1. A missing `importmap` entry is not "one icon short" — the whole module graph fails to resolve and the page goes blank. The inline script in the page head
-   prints the reason on screen so you do not have to open the console. Every subpath needs its own entry: the `@m3e/web/` wildcard does not cover `core`, `core/a11y`, `core/bidi`, `core/anchoring`, `core/layout` or `core/platform`, and `lit` / `lit-element/` / `lit-html/` are separate bare specifiers. `index.html` maps each one by hand.
-2. `m3e-shape` only applies host styles in current Chromium; the internal `:host([name])` `clip-path` and container colour do not take effect.
-   So the preview does not rely on the component rendering itself: at boot it reads the `clip-path` the component injects and renders it with plain elements.
-   The data still comes from the component; the display layer is ours.
-
 ## Relation to dsh-m3e-mcp
 
 Both use the same `@m3e/mcp` (this project once, at build time). The bridge does one hop: "open Studio" in the chip menu probes
@@ -159,11 +151,9 @@ which writes `shapes.json`. From then on the page **prefers the file** and only 
 
 `shapes.json` is a build artifact and can be committed; regenerating it takes one click in a browser that renders correctly.
 
-After touching code, run `node dev/cdp-anim.mjs`: it opens headless Chrome, walks eight sections (boot, deeplink, views, tokens, contrast, flip, overlay, and the deep-link cases that cover shared links), prints one summary line and answers with its exit code — non-zero means at least one assertion failed. All 50 checks green is the bar. `--list` names the sections, `--only flip` runs one, `--port 9350` avoids a clash when two runs overlap.
+## Development
 
-Pure logic has a faster first line of defence: `npm test` runs 33 assertions in under 100ms with no browser and tells you which predicate broke. `scripts/check-brief.mjs` checks a project against a brief, and now accepts a shared link as well as a file — paste `…/#docz=…` straight in.
-
-Further constraints and traps live in `AGENTS.md`.
+See [AGENTS.md](https://github.com/L1daye/m3e-studio/blob/main/AGENTS.md) for architecture notes, local setup, and the verification suite.
 
 ## License
 

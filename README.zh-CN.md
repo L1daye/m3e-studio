@@ -9,7 +9,7 @@ npm install
 npm run studio        # http://127.0.0.1:4317/
 ```
 
-`npm run studio` 只要有 Node（`dev/serve.mjs` 只用 `node:http`）。要 Node 22 的是另两处：`node dev/cdp-anim.mjs`（用全局 `WebSocket`）和 `npm run manifest`（`@m3e/mcp` 的 `engines` 是 `>=22`）。`start-studio.cmd` 只查 `node` 在不在，不查版本。`manifest.json` 和 `tokens.json` 已经在库里，装完依赖就能跑；`npm run manifest` 只在组件清单变了时才重跑，它默认读隔壁仓的 `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js`，单仓跑会直接报错退出，用 `M3E_CLI` 换路径。
+`npm run studio` 只用 Node 自带的 HTTP 服务器。`manifest.json` 和 `tokens.json` 已经在库里，装完依赖就能跑；`npm run manifest` 只在组件清单变了时才重跑，它默认读隔壁仓的 `../dsh-m3e-mcp/node_modules/@m3e/mcp/dist/cli.js`，单仓跑会直接报错退出，用 `M3E_CLI` 换路径。
 
 `HOST` 可以把绑定地址从 `127.0.0.1` 挪走（容器、端口转发）。端口写死在 `package.json` 的 `studio` 脚本里，是 4317——桥的 `studioUrl` 默认指的也是这个数，改一处就得两处一起改。
 
@@ -137,14 +137,6 @@ node scripts/check-brief.mjs brief.json --root ../my-app
 
 **两个让 brief 可复现的字段。** `scheme` 只会导出 `light` 或 `dark`，不会导出 `auto`：auto 等于让读它的那台机器决定深浅，同一份 brief 会算出两套配色。选了 auto 会另记一个 `schemeIntent: "auto"`。`generatedBy` 记下算这套色用的是哪一版 `@m3e/web`——配色映射在那个库里，版本是规格的一部分，不是脚注。
 
-## 两个踩过的坑
-
-1. `importmap` 漏一条映射不是"少一个图标"，而是整个模块图解析失败、整页白屏。页头那段内联脚本会把
-   失败原因直接印在页面上，省得翻控制台。每条子路径都要自己一条：`@m3e/web/` 那条通配兜不住 `core`、`core/a11y`、`core/bidi`、`core/anchoring`、`core/layout`、`core/platform`，而 `lit` / `lit-element/` / `lit-html/` 是另外几个裸包名。`index.html` 里逐条手写。
-2. `m3e-shape` 在当前 Chromium 里只应用宿主样式，内部 `:host([name])` 的 `clip-path` 与容器色没生效。
-   所以预览不依赖组件内部渲染：启动时把组件自己注入的 `clip-path` 读出来，用普通元素渲染，
-   数据仍来自组件，显示层自己控制。
-
 ## 和 dsh-m3e-mcp 的关系
 
 数据源是同一个 `@m3e/mcp`（构建期用一次）。桥那边只管一跳：chip 菜单里的「打开 Studio」会先
@@ -161,7 +153,9 @@ m3e-shape 的 clip-path 不是静态字符串，是运行时按 SVG 路径采样
 
 shapes.json 是构建产物，可以进版本库；重新生成只需要在能正常渲染的浏览器里点一次那个按钮。
 
-动过代码就跑 `node dev/cdp-anim.mjs`：开一个无头 Chrome，按八段走一遍（boot、deeplink、views、tokens、contrast、flip、overlay，外加覆盖分享链接的深链用例），50 项全绿才算过；纯逻辑先用 `npm test`（33 项、<100ms、不起浏览器）定位。打一行汇总、用退出码表态——非零就代表至少有一条断言没过。`--list` 列段名，`--only flip` 只跑一段，`--port 9350` 避免两次并发撞端口。其余约束和踩过的坑在 `AGENTS.md`。
+## 开发
+
+架构说明、开发环境与验证方式见 [AGENTS.md](https://github.com/L1daye/m3e-studio/blob/main/AGENTS.md)。
 
 ## License
 
