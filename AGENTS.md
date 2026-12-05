@@ -12,13 +12,15 @@
 
 ```
 index.html          外壳文档：import map、启动占位、看门狗、顶栏/导航/舞台/brief 骨架
-app.js              全部逻辑：读清单、八个视图、brief、页面配色、自检、FLIP、手势读数（2010 行，单文件）
+app.js              全部逻辑：读清单、八个视图、brief、页面配色、自检、FLIP、手势读数（单文件）
+lib/pure.js         纯函数层：easing/曲线统计、settleScheme、预算归一、配色白名单、WCAG 对比度、brief 版本判定（无 DOM，可单测）
+lib/pure.test.mjs   上者的单测：node --test lib/pure.test.mjs（36 项）
 demos.js            演示数据：六个分类、141 条 demo（含浮层字幕）、136 个中文名、字体预设
 styles.css          全部样式：三栏布局、卡片网格与 FLIP、弹层、审计/对比度表、令牌行、配色面板
 manifest.json       构建产物：145 个组件 + 35 个形状名（gen-manifest 生成，不要手改）
 shapes.json         构建产物：35 个 clip-path 多边形（/bake 写回，不要手改）
 tokens.json         构建产物：3130 条组件级 CSS 变量（gen-manifest 生成，423KB，只在令牌页搜索时懒加载）
-package.json        两个依赖（@m3e/web、@m3e/icons）+ 三个脚本（studio / manifest / check-brief）
+package.json        两个依赖（@m3e/web、@m3e/icons）+ 四个脚本（studio / manifest / check-brief / test）
 dev/serve.mjs       零依赖静态服务器 + POST /bake（把剪影落盘到 shapes.json）
 dev/cdp-anim.mjs    一次性 CDP 探针：验证展开高度曲线、读菜单浮层状态
 scripts/gen-manifest.mjs  构建期用 @m3e/mcp 生成 manifest.json
@@ -28,12 +30,15 @@ start-studio.cmd    双击启动（检查 node / node_modules → 开浏览器 �
 
 启动：`npm install` → `npm run manifest`（改过组件清单才需要）→ `npm run studio` → `http://127.0.0.1:4317/`
 
-## 验证方式：跑 `dev/cdp-anim.mjs`，46 项断言
+## 验证方式：跑 `dev/cdp-anim.mjs`，54 项断言
 
-和 `dsh-m3e-mcp` 不同，这个项目没有 `tests/`。自证只有两条路，**第一条是主路**：
+自证分三层，从快到慢：
 
-1. `node dev/cdp-anim.mjs` —— 开一个无头 Chrome，按段打开真实页面、执行断言、打一行汇总、用退出码表态。**全绿是 46/46。**
-2. 刷新页面肉眼比对（这个项目的需求都是截图提的，有些东西验也只验得回截图）。
+1. `node --test lib/pure.test.mjs`（或 `npm test`）—— 纯函数单测，不起浏览器，<100ms，**全绿是 36/36**。改 easing / 预算 / 配色白名单 / 对比度 / brief 版本 / 否决 / 参考落位时先跑它，能单点定位到哪条判定坏了。
+2. `node dev/cdp-anim.mjs` —— 开一个无头 Chrome，按段打开真实页面、执行断言、打一行汇总、用退出码表态。**全绿是 54/54。** 改渲染、动效、弹层、链接、否决、参考落地必须跑它。
+3. 刷新页面肉眼比对（这个项目的需求都是截图提的，有些东西验也只验得回截图）。
+
+规则：纯逻辑改动必须让 1 和 2 同时绿；只改渲染/样式可以只跑 2。`lib/pure.js` 与 `app.js` 是同一份语义——单测改了判定，`app.js` 那边必须同步（它 import 同一份）。
 
 ```powershell
 node dev/cdp-anim.mjs                  # 全部七段
@@ -48,7 +53,7 @@ node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 pr
 | 段 | 断言 | 关键判据 |
 |---|---|---|
 | `boot` | 7 | 零 error/warning；占位是**移除**而不是被看门狗顶掉；8 个图标按名字**和字形**都互不重复；import map 无重复键、94 个文件目标全部 200；自定义元素全部 upgrade；导航当前项带 `aria-current` |
-| `deeplink` | 6 | `?view=` `?q=` `?expand=` `?layer=` `?page=` 五个深链各自能落到目标状态；点导航切视图后刷新仍停在同一页（rail 点击把 view 写进地址栏） |
+| `deeplink` | 14 | `?view=` `?q=` `?expand=` `?layer=` `?page=` 五个深链各自能落到目标状态；**`#docz=` 打开即还原整份 brief**；否决开关写进 constraints；参考落地按 brief 生成骨架；坏链接明说原因；切视图后刷新仍停在同一页 |
 | `views` | 10 | 八个视图逐个验"该画的都画了"（shape 数 clip-path、color 数已算出的色值、tokens 要求各组行数之和等于总数…），外加 rail 点击同步，以及配色方案的存 → 换种子 → 点回 → 删 |
 | `tokens` | 6 | 语义令牌 212 条 / 8 组 / 只默认展开一组；`tokens.json` 不搜索不加载；`container-color` = 151；**命中 ≥200 封顶 200**；空态文案 |
 | `contrast` | 6 | 12 行 × 4 列；默认零不合格；**首帧与稳态数值一致**；强制 `primary=#777777` 掉到 2.31:1 并标红；撤掉后恢复 |
@@ -61,9 +66,9 @@ node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 pr
 - **等待用轮询，不用固定 sleep。** 每段有 `wait` 表达式，`runViews` 会轮询到真（18s 上限）；audit 的 145 行是异步跑出来的，写死 sleep 早晚会假红。
 - **故意不带 `--hide-scrollbars`。** 滚动条那组断言要验的就是"body 会不会变成滚动容器"，把滚动条藏起来等于把被测对象藏起来。代价是展开高度比藏滚动条时略小，数字以本脚本为准（`96 → 300`，不是历史笔记里的 `240`）。
 
-所以：**不要说"改好了"，除非 46 项全绿。**
+所以：**不要说"改好了"，除非 54 项全绿。**
 
-## 六条硬事实（都是踩出来的）
+## 十二条硬事实（都是踩出来的）
 
 1. **import map 掉一条 = 整页白屏，不是少一个图标。** 整个模块图解析失败，`app.js` 一行都不会执行。`@m3e/web/core`、`core/a11y`、`core/bidi`、`lit`、`lit-element/`、`lit-html/` 必须显式映射 —— 这些是子路径，`@m3e/web/` 那条通配不会替你兜住它们。
 2. **`m3e-shape` 只应用宿主样式**，内部 `:host([name])` 的 `clip-path` 和容器色在当前 Chromium 里不生效。所以预览不依赖组件内部渲染：把组件自己注入的 `clip-path` 读出来，用普通 `<span>` 渲染。数据仍然来自组件，显示层自己控制。
@@ -71,6 +76,12 @@ node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 pr
 4. **`m3e-theme` 不是同步改 token**：它自己排一帧再写 inline style。`setAttribute` 之后立刻 `getComputedStyle` 读到的一定是**上一套** —— 这就是"选 expressive 却看到 standard 曲线"的根因。`waitForSprings()` 轮询到签名真的变了才重画。
 5. **`@m3e/mcp` 只在构建期用一次**。页面运行期不联网、不调 MCP。`manifest.json` 是产物，不是实时数据。
 6. **brief 里不许出现 `auto`。** `scheme: "auto"` 是唯一一个「由读者决定结果」的字段：消费端按 `prefers-color-scheme` 解析，同一份 brief 在一台亮色系统上和在暗色系统上算出两套 role，看上去像「两边算法不一致」。所以 `brief()` 里先用 `settleScheme()` 落成 `light`/`dark`，原意另存 `schemeIntent`。同理 `generatedBy` 必须带 `@m3e/web` 的版本——配色映射在那个库里，不记版本，「同一个种子」就没有锁死。
+7. **brief 自带 `v`，且它在第一个字段。** 版本决定读者怎么解释后面每一个字段。缺 `v` 的旧 brief 按 v1 读（字段集同形），`v` 比 `BRIEF_SCHEMA_VERSION` 新的直接拒，不做「猜着解析」。判定只在 `lib/pure.js` 的 `checkBriefVersion()` 一处，`app.js` 导出与 `scripts/check-brief.mjs` 核对共用——不要在任一侧另写一份。加字段就升 `BRIEF_SCHEMA_VERSION`，同时改 `check-brief.mjs` 的规则与单测。
+8. **链接只走压缩一种形态（`#docz=`），不提供明文兜底。** 实测最坏 brief 明文要 3155 字符、在聊天窗口会被截断；压缩后只有 862。`BRIEF_LINK_MAX = 1800` 是给 schema 增长留的余量：超了就不生成链接、提示存文件，绝不给一条会被截断的 URL。fragment 不上服务器，所以站点保持纯静态；链接是**只读入口**，打开不写 `localStorage`——分享来的设计不该覆盖用户自己的存档。
+9. **brief 的「注释」档是词典，不是备注。** 它把同一份 brief 排成带注解的 JSON：每个字段的值下面紧跟一句话说明它是什么（`BRIEF_FIELD_DOCS` 在 `lib/pure.js`，顺序与 `brief()` 写出顺序一致），只改展示、不改导出；模型拿到的仍是纯 JSON。别把用户可编辑的备注塞进 brief——JSON 没有注释语法，任何 `notes` 字段都会变成第二套需要解释的东西。
+10. **否决只有一套语法：`no: <id>` 写在 `constraints` 里。** 绝不另起 `rejects` 对象——两套语法模型不知道该听哪套，`check-brief` 也得写两份解析。词表在 `lib/pure.js` 的 `VETOES` 里，必须封闭：每个 id 在 `scripts/check-brief.mjs` 里都要有一条机器核对规则；认不出的 id 报 `unknown-veto`，绝不当成"已遵守"放过。
+11. **参考落地按角色出骨架，不是预览器。** 每个组件先经 `roleOf()` 判成 bar / tabs / block / input / control / action / progress / icon / overlay，再按角色画成不同形状的块（卡片是圆角块、输入是描边行、动作是胶囊、进度分圆环与横条），每区有 `ZONE_CAP`，超出折成"还有 N 个"。用完即弃、不回写 brief；故意不实例化 `m3e-*` 组件——要的是密度与秩序，再造一个预览器只会和真预览打架。布局分区域：顶栏 / 标签条 / 主内容 / 表单 / 动作 / 浮层；手机单列、电脑两栏（`is-phone` / `is-desktop` + `.ref-grid`）。组件本体用 `demos.js` 的真实 HTML 渲染，渲染后必须 `reviveZeroSized()`；弹层类只给徽标，别实例化。`?ref=1` 可直接打开，`?refmode=desktop` 切平台，供截图与评审；`?ref=1` 必须排在 `renderAll()` 之后，因为模块自上而下执行，写在前面会拿到还没被链接还原的默认 state。
+12. **所有设计控件一律用 M3E 组件。** 页面设置、brief、参考落地和所有新控件都用 `m3e-*`（`m3e-form-field`、`m3e-slider`、`m3e-filter-chip-set`、`m3e-segmented-button`、`m3e-button`…）；只有纯文本、布局容器和 M3E 没有对应组件的装饰元素可以用普通 HTML。原生 `input[type=range]`、`select`、自绘按钮不是例外——除非 M3E 真的没有对应组件，并在注释里说明原因。
 
 ## 为什么这么写（改之前先看这条）
 
@@ -180,7 +191,7 @@ node dev/cdp-anim.mjs --slow --keep    # 低配机器防掉帧 / 跑完保留 pr
 - **不要把设计配色写进 `#shell`**（会整页变色，见上）。
 - **不要在页面里引 CDN**。换成远程地址就等于把"运行期零外网"这条扔了。
 - **不要手改 `manifest.json` / `shapes.json`**。它们是产物，改完下次生成就没了。
-- **不要用 View Transition 做视图切换**（500ms + 抖动，已经拆过一次）。
+- **不要用 View Transition 做视图切换**（500ms + 抖动，已经拆过一次）。语言切换试过圆形揭示和整屏容器变换，都退掉了：前者 700ms 里看不出波浪，后者会整页盖一块颜色。现在是 fade through——只动 `.bar` 与 `main.shell` 的 opacity，淡出、换文、淡入，不铺任何覆盖层；曲线读主题 spring token（`m3eSpring`），且 `easing` 必须先过 `CSS.supports` 再交给 WAAPI，否则一个不合法的 `linear(...)` 就能让 `animate()` 抛错、把面板留在屏幕上。
 - **不要给弹层组件套容器**（top layer 关不住，只会得到空白 + 变暗的屏幕）。
 - **不要在重渲染路径里销毁原生 `<input type=color>`**：拖动取色器时会断。改色只 `setAttribute` 到预览板，不整块重渲染。
 - **不要把"没画出来"当成目录坏了**：先看是不是当前浏览器画不出（自检页有完整清单），再动代码。

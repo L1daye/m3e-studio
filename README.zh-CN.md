@@ -30,7 +30,7 @@ npm run studio        # http://127.0.0.1:4317/
 
 ## brief 怎么用
 
-左边导航一共八页，挑过的都进 brief；右栏「已选 brief」里就是这段 JSON。点「复制 brief」，整段贴给模型。四条用法：
+左边导航一共八页，挑过的都进 brief；右栏「已选 brief」里就是这段 JSON。点「复制 brief」整段贴给模型，或点「复制链接」把同一份设计变成一个 URL。四条用法：
 
 **一、值要原样喂给 `<m3e-theme>`。** `color` / `variant` / `contrast` / `scheme` / `motion` 是它的属性名，
 一个字符都不用改。模型自作主张换个种子色，这份 brief 就白挑了。
@@ -80,6 +80,18 @@ background: linear-gradient(148deg, var(--md-sys-color-primary-container),
 | `derived-color-color-mix-only` | 派生色只能用 `color-mix(in oklab, …)` 在令牌之间混 |
 | `no-filter-hue-rotate-hsl-raw-hex` | 禁用 `filter` / `hue-rotate` / `hsl()` / 自写 `#hex` |
 | `use-every-listed-component` | `components[]` 里每一个都必须真的出现在页面上 |
+
+### 分享、否决与参考落地
+
+**`v` 是第一个字段，不是装饰。** 它决定读者怎么解释后面每一个字段。没有 `v` 的旧 brief 按 v1 读；比本工具新的版本直接拒，不猜着解析。
+
+**`#docz=` 把整份设计装进 URL 的 fragment。** 「复制链接」会把 brief 压成 deflate + base64url 放在 `#` 后面——通常 400–900 字符，上限 1800（超过就不给链接，改提示存文件）。fragment 不会发到服务器，所以站点保持纯静态；打开链接是只读的，不会覆盖你存过的配色。`node scripts/check-brief.mjs` 可以直接吃这条链接，不用先打开页面就能核对一个项目有没有照做。
+
+**否决是 brief 里唯一的减号。** 在 brief 面板点亮一个 chip，它就写进 `constraints[]` 里的 `no: <id>`——和预算同一套语法，不另起对象。五个 id：`extra-components`、`extra-shapes`、`infinite-animation`、`decorative-gradient`、`shadow-glow`；每个在 `check-brief.mjs` 里都有对应规则，认不出的 id 会被报出来，而不是当成已遵守。
+
+**每一项都就地解释。** brief 面板有两档：`JSON` 是你交给模型的原样字节；`注释` 把同一份 brief 排成带注解的 JSON——每个字段的值下面紧跟一句话说明它是什么（`v` 是版本、`scheme` 永远不会是 `auto`、`components` 是功能清单而不是白名单，等等）。切档只改你怎么读，不改导出的字节。面板自己的控件也都是真的 M3E 组件：三格预算用 `m3e-form-field`，否决用 `m3e-filter-chip-set`，两档视图用 `m3e-segmented-button`，参考落地动作用 `m3e-button`。
+
+**参考落地是"被委托的那一半"长什么样。** 点「看参考落地」会按当前 brief 的数量与预算弹出只读骨架，顶部可切「手机 / 电脑」——换的是画框宽度和主内容/表单是否并排。每个组件按角色画成对应形状：应用栏横在顶部、标签成一排、卡片和列表是圆角块、输入框是描边行、开关和滑杆是胶囊、圆形进度是圆环、snackbar 是浮起的小条，右下角 FAB，放不下的折成「还有 N 个」。它是结构草图，不是预览器——不回写 brief，也故意不实例化 `m3e-*` 组件；`?ref=1` 可直接打开，方便截图和评审。
 
 ### 通用提示词模板
 
@@ -149,7 +161,7 @@ m3e-shape 的 clip-path 不是静态字符串，是运行时按 SVG 路径采样
 
 shapes.json 是构建产物，可以进版本库；重新生成只需要在能正常渲染的浏览器里点一次那个按钮。
 
-动过代码就跑 `node dev/cdp-anim.mjs`：开一个无头 Chrome，按七段走一遍（boot、deeplink、views、tokens、contrast、flip、overlay），打一行汇总、用退出码表态——非零就代表至少有一条断言没过。`--list` 列段名，`--only flip` 只跑一段，`--port 9350` 避免两次并发撞端口。其余约束和踩过的坑在 `AGENTS.md`。
+动过代码就跑 `node dev/cdp-anim.mjs`：开一个无头 Chrome，按八段走一遍（boot、deeplink、views、tokens、contrast、flip、overlay，外加覆盖分享链接的深链用例），50 项全绿才算过；纯逻辑先用 `npm test`（33 项、<100ms、不起浏览器）定位。打一行汇总、用退出码表态——非零就代表至少有一条断言没过。`--list` 列段名，`--only flip` 只跑一段，`--port 9350` 避免两次并发撞端口。其余约束和踩过的坑在 `AGENTS.md`。
 
 ## License
 

@@ -2,18 +2,48 @@
   "name": "m3e-studio",
   "version": "1.1.0",
   "description": "A zero-build browser picker for Material 3 Expressive: choose shapes, colour, motion, components and type, then export one brief JSON that constrains a model's implementation.",
-  "main": "index.js",
-  "keywords": [],
-  "author": "",
   "license": "ISC",
-  "dependencies": {
-    "@m3e/icons": "^1.0.24",
-    "@m3e/web": "^2.13.8"
+  "author": "YG",
+  "keywords": [
+    "material-3",
+    "material-3-expressive",
+    "design-system",
+    "m3e",
+    "theme",
+    "picker"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/L1daye/m3e-studio.git"
   },
+  "bugs": {
+    "url": "https://github.com/L1daye/m3e-studio/issues"
+  },
+  "homepage": "https://github.com/L1daye/m3e-studio#readme",
+  "files": [
+    "app.js",
+    "demos.js",
+    "dev/",
+    "docs/",
+    "index.html",
+    "lib/",
+    "manifest.json",
+    "scripts/",
+    "shapes.json",
+    "start-studio.cmd",
+    "styles.css",
+    "tokens.json",
+    "README.md",
+    "README.zh-CN.md"
+  ],
   "scripts": {
     "studio": "node dev/serve.mjs . 4317",
     "manifest": "node scripts/gen-manifest.mjs",
-    "check-brief": "node scripts/check-brief.mjs"
+    "check-brief": "node scripts/check-brief.mjs",
+    "test": "node --test lib/pure.test.mjs"
   },
-  "type": "module"
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  }
 }

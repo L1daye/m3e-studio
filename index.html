@@ -185,6 +185,7 @@
             <button type="button" data-lang="en">English</button>
           </div>
           <button class="copy-btn" id="copyBrief" type="button">复制 brief</button>
+          <button class="copy-btn" id="copyLink" type="button" title="把整份 brief 压进一个链接，打开即还原">复制链接</button>
         </div>
       </header>
 
@@ -198,36 +199,83 @@
         </section>
 
         <aside class="brief">
-          <h2>已选 brief</h2>
+          <div class="brief-head">
+            <h2>已选 brief</h2>
+            <m3e-segmented-button id="briefModes" aria-label="brief 视图">
+              <m3e-button-segment value="json" checked>JSON</m3e-button-segment>
+              <m3e-button-segment value="doc">注释</m3e-button-segment>
+            </m3e-segmented-button>
+          </div>
           <div class="brief-limits" id="briefLimits" role="group" aria-label="数量预算"></div>
+          <div class="brief-veto">
+            <span class="brief-label">单条否决</span>
+            <m3e-filter-chip-set id="briefRejects" multi aria-label="单条否决"></m3e-filter-chip-set>
+          </div>
+          <div class="brief-actions">
+            <m3e-button id="openReference" variant="filled" size="small">
+              <m3e-icon slot="icon" name="widgets"></m3e-icon>
+              <span id="refOpenLabel">看参考落地</span>
+            </m3e-button>
+          </div>
           <pre id="briefBody"></pre>
+          <div class="brief-doc" id="briefDoc" hidden></div>
           <p class="hint">这段 JSON 是给模型的设计约束，不是代码。改完再导一次。</p>
         </aside>
       </main>
+
+      <div class="ref-layer" id="refLayer" hidden>
+        <div class="ref-panel" role="dialog" aria-modal="true" aria-label="参考落地">
+          <header class="ref-head">
+            <strong>参考落地</strong>
+            <div class="ref-modes" role="group" aria-label="设备">
+              <button type="button" data-ref-mode="phone" class="on">手机</button>
+              <button type="button" data-ref-mode="desktop">电脑</button>
+            </div>
+            <button type="button" id="closeReference" class="ref-close" aria-label="关闭">✕</button>
+          </header>
+          <p class="ref-note">按当前 brief 的数量与预算生成的结构参考，不是成品，也不代表最终布局与文案。</p>
+          <div class="ref-body" id="refBody"></div>
+        </div>
+      </div>
 
       <!-- 右下角：页面配色。只重刷 studio 自己的外壳，和 brief 无关。
            必须放在 m3e-theme 里面，否则拿不到 --md-sys-color-* 这一套 token。 -->
       <div class="page-theme">
         <div class="page-theme-panel" id="pageThemePanel" hidden>
           <span class="page-theme-title">页面配色</span>
-          <span class="page-theme-label" data-label="seed">主题色</span>
-          <div class="page-theme-swatches">
-            <button type="button" data-page-color="#7c5cff" style="--sw:#7c5cff" aria-label="#7c5cff"></button>
-            <button type="button" data-page-color="#6750a4" style="--sw:#6750a4" aria-label="#6750a4"></button>
-            <button type="button" data-page-color="#0b57d0" style="--sw:#0b57d0" aria-label="#0b57d0"></button>
-            <button type="button" data-page-color="#00696d" style="--sw:#00696d" aria-label="#00696d"></button>
-            <button type="button" data-page-color="#386a20" style="--sw:#386a20" aria-label="#386a20"></button>
-            <button type="button" data-page-color="#8b5000" style="--sw:#8b5000" aria-label="#8b5000"></button>
-            <button type="button" data-page-color="#b3261e" style="--sw:#b3261e" aria-label="#b3261e"></button>
-            <button type="button" data-page-color="#8e4585" style="--sw:#8e4585" aria-label="#8e4585"></button>
-            <input type="color" id="pageCustomColor" value="#7c5cff" aria-label="custom accent" />
-          </div>
-          <span class="page-theme-label" data-label="scheme">明暗</span>
-          <div class="page-theme-pills">
-            <span role="button" tabindex="0" data-page-scheme="dark">深色</span>
-            <span role="button" tabindex="0" data-page-scheme="light">浅色</span>
-            <span role="button" tabindex="0" data-page-scheme="auto">跟随系统</span>
-          </div>
+          <section class="page-theme-section">
+            <span class="page-theme-label" data-label="seed">主题色</span>
+            <div class="page-theme-swatches">
+              <button type="button" data-page-color="#7c5cff" style="--sw:#7c5cff" aria-label="#7c5cff"></button>
+              <button type="button" data-page-color="#6750a4" style="--sw:#6750a4" aria-label="#6750a4"></button>
+              <button type="button" data-page-color="#0b57d0" style="--sw:#0b57d0" aria-label="#0b57d0"></button>
+              <button type="button" data-page-color="#00696d" style="--sw:#00696d" aria-label="#00696d"></button>
+              <button type="button" data-page-color="#386a20" style="--sw:#386a20" aria-label="#386a20"></button>
+              <button type="button" data-page-color="#8b5000" style="--sw:#8b5000" aria-label="#8b5000"></button>
+              <button type="button" data-page-color="#b3261e" style="--sw:#b3261e" aria-label="#b3261e"></button>
+              <button type="button" data-page-color="#8e4585" style="--sw:#8e4585" aria-label="#8e4585"></button>
+              <input type="color" id="pageCustomColor" value="#7c5cff" aria-label="custom accent" />
+            </div>
+          </section>
+          <section class="page-theme-section">
+            <span class="page-theme-label" data-label="scheme">明暗</span>
+            <div class="page-theme-pills page-scheme-pills">
+              <span role="button" tabindex="0" data-page-scheme="dark">深色</span>
+              <span role="button" tabindex="0" data-page-scheme="light">浅色</span>
+              <span role="button" tabindex="0" data-page-scheme="auto">跟随系统</span>
+            </div>
+          </section>
+          <section class="page-theme-section">
+            <span class="page-theme-label" data-label="font">字体</span>
+            <div class="page-theme-pills page-font-pills" id="pageFontPills"></div>
+            <div class="page-theme-size-row">
+              <span class="page-theme-label" data-label="size">字号</span>
+              <m3e-slider id="pageFontSize" min="12" max="18" step="1" size="small" labelled aria-label="页面字号">
+                <m3e-slider-thumb value="14"></m3e-slider-thumb>
+              </m3e-slider>
+              <output class="page-theme-size-value" id="pageFontSizeValue">14px</output>
+            </div>
+          </section>
           <p class="page-theme-note">页面配色只影响 studio 自己的外壳，不进 brief。</p>
         </div>
         <button class="page-theme-toggle" id="pageThemeToggle" type="button" aria-label="页面配色">
@@ -245,13 +293,25 @@
         var savedPage = JSON.parse(localStorage.getItem('m3e-studio:page') || 'null')
         // 模块还没跑，算不出底色，只能用上次算好的那个涂首帧。
         // 不涂的话首帧吃的是 CSS 兜底的 #121016，主题算完再跳成真底色 —— 刷新时能看见闪一下。
-        if (savedPage && savedPage.surface) {
-          document.documentElement.style.setProperty('--page-surface', savedPage.surface)
+        if (savedPage) {
+          var rootStyle = document.documentElement.style
+          if (savedPage.surface) rootStyle.setProperty('--page-surface', savedPage.surface)
+          if (savedPage.onSurface) rootStyle.setProperty('--page-on-surface', savedPage.onSurface)
+          if (savedPage.primary) rootStyle.setProperty('--page-primary', savedPage.primary)
+          else if (savedPage.color) rootStyle.setProperty('--page-primary', savedPage.color)
+          if (savedPage.onPrimary) rootStyle.setProperty('--page-on-primary', savedPage.onPrimary)
+          if (savedPage.primaryContainer) rootStyle.setProperty('--page-primary-container', savedPage.primaryContainer)
+          if (savedPage.onPrimaryContainer) rootStyle.setProperty('--page-on-primary-container', savedPage.onPrimaryContainer)
+          // 启动环用上次主题真正算出的 primary，而不是写死的紫色。
+          rootStyle.setProperty('--boot-accent', savedPage.primary || savedPage.color || '#b3a4ff')
+          rootStyle.setProperty('--boot-ink', savedPage.scheme === 'light' ? 'rgba(0, 0, 0, .55)' : 'rgba(255, 255, 255, .5)')
         }
         var shellEl = document.getElementById('shell')
         if (savedPage && shellEl) {
           if (savedPage.color) shellEl.setAttribute('color', savedPage.color)
           if (savedPage.scheme) shellEl.setAttribute('scheme', savedPage.scheme)
+          if (savedPage.fontStack) shellEl.style.fontFamily = savedPage.fontStack
+          if (savedPage.fontSize) rootStyle.setProperty('--page-font-size', savedPage.fontSize + 'px')
         }
       } catch (error) { /* 存的东西坏了就用默认 */ }
     </script>

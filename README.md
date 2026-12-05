@@ -30,7 +30,7 @@ Clicking the ⤢ at the end of a card's name row expands it: live preview above,
 
 ## Using the brief
 
-The rail on the left has eight pages; whatever you pick lands in the brief, and the JSON in the right-hand panel is that brief. Hit "copy brief" and paste the whole thing to the model. Four rules:
+The rail on the left has eight pages; whatever you pick lands in the brief, and the JSON in the right-hand panel is that brief. Hit "copy brief" and paste the whole thing to the model, or "copy link" to send the same design as one URL. Four rules:
 
 **1. Feed the values to `<m3e-theme>` unchanged.** `color` / `variant` / `contrast` / `scheme` / `motion` are its attribute names —
 not one character should change. A model that substitutes its own seed colour has thrown the brief away.
@@ -79,6 +79,18 @@ background: linear-gradient(148deg, var(--md-sys-color-primary-container),
 | `derived-color-color-mix-only` | Derived colours may only be mixed between tokens with `color-mix(in oklab, …)` |
 | `no-filter-hue-rotate-hsl-raw-hex` | No `filter` / `hue-rotate` / `hsl()` / hand-written `#hex` |
 | `use-every-listed-component` | Every entry in `components[]` has to appear on the page |
+
+### Sharing, vetoes and the reference skeleton
+
+**`v` is the first field and it is not decoration.** It tells any reader how to interpret everything after it. A brief without `v` is read as version 1; a brief with a version this tool does not know is refused rather than guessed at.
+
+**`#docz=` carries the whole design in the URL fragment.** `copy link` deflates the brief, encodes it as base64url and puts it after the hash — typically 400–900 characters, never more than the 1800-character ceiling (above that the button says so and tells you to save a file instead). The fragment never reaches a server, so the site stays static, and opening a link is read-only: it does not overwrite your saved palettes. `node scripts/check-brief.mjs` takes that link directly, so you can verify a project against a design you were sent without opening the page first.
+
+**Vetoes are the only minus sign in the brief.** Tick one in the brief panel and it is written as `no: <id>` inside `constraints[]` — the same grammar as the budgets, not a second object. The five ids are `extra-components`, `extra-shapes`, `infinite-animation`, `decorative-gradient` and `shadow-glow`; each has a matching rule in `check-brief.mjs`, and an id with no rule is reported rather than assumed to be honoured.
+
+**Every field is explained in place.** The brief panel has two views: `JSON` shows the exact bytes you hand over; `注释` lays the same brief out as annotated JSON — each field's value is followed directly underneath by one line saying what it is (`v` is the schema version, `scheme` can never be `auto`, `components` is a feature list rather than an allowlist, and so on). The switch only changes what you read, never what you export. The panel's own controls are real M3E components: `m3e-form-field` for the three budgets, `m3e-filter-chip-set` for vetoes, `m3e-segmented-button` for the two views and `m3e-button` for the reference action.
+
+**The reference skeleton is what the delegated half looks like.** `看参考落地` opens a read-only panel built from the current brief's counts and budgets, with a 手机 / 电脑 switch that changes the frame width and whether the content and form columns sit side by side. Each selected component is drawn as the shape its role implies — app bar across the top, tabs as a strip, cards and lists as rounded blocks, text fields as outlined rows, switches and sliders as pills, circular progress as a ring, snackbars as a floating bar — with a fab in the corner and a `还有 N 个` line for whatever the skeleton cannot show. It is a structural sketch, not a previewer: it never writes back into the brief, and it deliberately does not instantiate `m3e-*` components.
 
 ### Prompt template
 
@@ -147,7 +159,11 @@ which writes `shapes.json`. From then on the page **prefers the file** and only 
 
 `shapes.json` is a build artifact and can be committed; regenerating it takes one click in a browser that renders correctly.
 
-After touching code, run `node dev/cdp-anim.mjs`: it opens headless Chrome, walks seven sections (boot, deeplink, views, tokens, contrast, flip, overlay), prints one summary line and answers with its exit code — non-zero means at least one assertion failed. `--list` names the sections, `--only flip` runs one, `--port 9350` avoids a clash when two runs overlap. Further constraints and traps live in `AGENTS.md`.
+After touching code, run `node dev/cdp-anim.mjs`: it opens headless Chrome, walks eight sections (boot, deeplink, views, tokens, contrast, flip, overlay, and the deep-link cases that cover shared links), prints one summary line and answers with its exit code — non-zero means at least one assertion failed. All 50 checks green is the bar. `--list` names the sections, `--only flip` runs one, `--port 9350` avoids a clash when two runs overlap.
+
+Pure logic has a faster first line of defence: `npm test` runs 33 assertions in under 100ms with no browser and tells you which predicate broke. `scripts/check-brief.mjs` checks a project against a brief, and now accepts a shared link as well as a file — paste `…/#docz=…` straight in.
+
+Further constraints and traps live in `AGENTS.md`.
 
 ## License
 

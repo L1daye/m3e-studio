@@ -18,6 +18,7 @@
 // 把滚动条藏起来等于把被测对象藏起来。代价是展开高度比藏滚动条时略小，数字以本脚本为准。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import { encodeBriefParam, BRIEF_HASH_PARAM } from '../lib/pure.js'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -319,6 +320,179 @@ async function runDeepLink() {
   check(s, '?page= 换掉页面配色且不外泄到后续用例',
     String(page.attr).toLowerCase() === '#b3261e' && page.primary !== '' && page.primary.toLowerCase() !== '#d5cbff', page)
 
+  // #docz= 把整份 brief 装进链接：打开即还原。链接是只读入口，不写 localStorage。
+  const linkBrief = {
+    v: 1, color: '#b3261e', variant: 'vibrant', contrast: 'high', scheme: 'light',
+    motion: 'standard', spring: 'fast', palettes: [],
+    font: { family: 'system', size: 15, weight: 400 },
+    shapes: ['gem'], components: ['m3e-switch'], constraints: ['shapes<=7'],
+    generatedBy: { name: 'm3e-studio', app: '1.1.0', theme: '@m3e/web@2.13.8' },
+  }
+  const encoded = await encodeBriefParam(linkBrief)
+  await send('Page.navigate', { url: `${BASE_URL}#${BRIEF_HASH_PARAM}=${encoded.param}` })
+  await waitReady()
+  await sleep(1200)
+  const restored = await evaluate(`(() => {
+    const b = JSON.parse(document.getElementById('briefBody').textContent)
+    return {
+      v: b.v, color: b.color, scheme: b.scheme, shapes: b.shapes,
+      limits: b.constraints.filter((c) => /<=/.test(c)),
+      hasButton: Boolean(document.getElementById('copyLink')),
+    }
+  })()`)
+  check(s, '#docz= 打开即还原整份选择，且「复制链接」按钮在位',
+    restored.v === 1 && restored.color === '#b3261e' && restored.scheme === 'light'
+    && restored.shapes.length === 1 && restored.limits.includes('shapes<=7') && restored.hasButton === true, restored)
+
+  // 单条否决：点亮一个 chip，brief 的 constraints 里必须多一条 no: <id>
+  await send('Page.navigate', { url: `${BASE_URL}?veto=1` })
+  await waitReady()
+  await sleep(800)
+  const veto = await evaluate(`(() => {
+    const chip = document.querySelector('#briefRejects [data-reject="infinite-animation"]')
+    if (!chip) return { missing: true }
+    chip.click()
+    // m3e-filter-chip 选中后自身维护 selected 属性；这里不重建 chip，只重画 brief。
+    const again = document.querySelector('#briefRejects [data-reject="infinite-animation"]')
+    const brief = JSON.parse(document.getElementById('briefBody').textContent)
+    return { selected: again ? again.selected === true : false, has: brief.constraints.includes('no: infinite-animation') }
+  })()`)
+  check(s, '否决开关点亮后写进 brief.constraints（no: <id>）', veto.missing !== true && veto.has === true && veto.selected === true, veto)
+
+  // 参考落地：按当前 brief 的数量生成骨架。默认不再预选组件，先用 #docz= 装一份有内容的 brief。
+  await send('Page.navigate', { url: `${BASE_URL}#${BRIEF_HASH_PARAM}=${encoded.param}` })
+  await waitReady()
+  await sleep(700)
+  // 先点开，等两帧再做断言：入场靠 rAF 加 class，点完立刻读会读到 opacity 0。
+  await evaluate(`document.getElementById('openReference')?.click()`)
+  await sleep(320)
+  const ref = await evaluate(`(() => {
+    const layer = document.getElementById('refLayer')
+    const body = document.getElementById('refBody')
+    if (!layer) return { missing: true }
+    return {
+      open: layer ? !layer.hidden : false,
+      // 每组真实组件一个 .ref-live；浮层类退化成 .ref-modal 徽标
+      parts: body ? body.querySelectorAll('.ref-live').length : 0,
+      modals: body ? body.querySelectorAll('.ref-modal').length : 0,
+      upgraded: body ? [...body.querySelectorAll('.ref-live *')].filter((el) => el.tagName.includes('-') && el.constructor !== HTMLElement).length : 0,
+      shapes: body ? body.querySelectorAll('.ref-shape .shape').length : 0,
+      fab: Boolean(body && body.querySelector('.ref-fab')),
+      caption: body ? (body.querySelector('.ref-caption')?.textContent || '') : '',
+      // 入场动画：layer 的 opacity 过渡必须真的存在，否则就是"啪"地出现
+      transition: layer ? getComputedStyle(layer).transitionDuration : '',
+      opacity: layer ? getComputedStyle(layer).opacity : '',
+    }
+  })()`)
+  const modeSwitch = await evaluate(`(async () => {
+    const screen = document.querySelector('.ref-screen')
+    const phoneW = screen ? Math.round(screen.getBoundingClientRect().width) : 0
+    document.querySelector('[data-ref-mode="desktop"]')?.click()
+    // 等 100ms 再采样：无头 Chrome 的前两帧有时还没推进弹簧，容易把动画误判成瞬切。
+    await new Promise((r) => setTimeout(r, 100))
+    const midScreen = document.querySelector('.ref-screen')
+    const midW = midScreen ? Math.round(midScreen.getBoundingClientRect().width) : 0
+    const refAnim = midScreen ? midScreen.getAnimations().find((a) => a.effect && a.effect.target === midScreen) : null
+    const animating = Boolean(refAnim)
+    const frames = refAnim ? refAnim.effect.getKeyframes() : []
+    const fromW = frames.length ? Math.round(parseFloat(frames[0].width)) : 0
+    const toW = frames.length ? Math.round(parseFloat(frames[frames.length - 1].width)) : 0
+    const panel = document.querySelector('.ref-panel')
+    const panelOverflow = panel ? panel.scrollWidth - panel.clientWidth : -1
+    const bodyOverflowX = getComputedStyle(document.querySelector('.ref-body')).overflowX
+    const cols = midScreen ? getComputedStyle(document.querySelector('.ref-grid')).gridTemplateColumns.split(' ').length : 0
+    await new Promise((r) => setTimeout(r, 500))
+    const desktopW = document.querySelector('.ref-screen') ? Math.round(document.querySelector('.ref-screen').getBoundingClientRect().width) : 0
+    document.querySelector('[data-ref-mode="phone"]')?.click()
+    await new Promise((r) => setTimeout(r, 500))
+    return { phoneW, midW, desktopW, cols, animating, fromW, toW, panelOverflow, bodyOverflowX }
+  })()`)
+  check(s, '参考落地可切手机/电脑，电脑两栏且宽度用 fast 弹簧过渡', modeSwitch.desktopW > modeSwitch.phoneW && modeSwitch.cols === 2
+    && modeSwitch.animating === true && modeSwitch.fromW === modeSwitch.phoneW && modeSwitch.toW === modeSwitch.desktopW
+    && modeSwitch.panelOverflow <= 1 && modeSwitch.bodyOverflowX === 'clip', modeSwitch)
+
+  check(s, '参考落地用真实组件出骨架（且组件已 upgrade）', ref.missing !== true && ref.open === true && ref.parts > 0 && ref.shapes > 0 && ref.upgraded > 0 && ref.fab === true && /形状/.test(ref.caption) && ref.transition !== '0s' && Number(ref.opacity) > 0.9, ref)
+
+  // brief 注释视图：每条字段值下面紧跟它的说明，且 JSON 档把注释完全收起
+  const briefDoc = await evaluate(`(async () => {
+    const docBtn = document.querySelector('#briefModes m3e-button-segment[value="doc"]')
+    if (!docBtn) return { missing: true }
+    docBtn.click()
+    await new Promise((r) => setTimeout(r, 180))
+    const box = document.getElementById('briefDoc')
+    const rows = box ? [...box.querySelectorAll('.brief-line')] : []
+    const keys = rows.map((r) => (r.querySelector('.bl-key')?.textContent || '').replace(/"/g, ''))
+    const colorRow = rows.find((r) => r.querySelector('.bl-key')?.textContent === '"color"')
+    const colorValue = colorRow ? (colorRow.querySelector('.bl-code')?.textContent || '') : ''
+    const documented = rows.every((r) => (r.querySelector('.bl-doc')?.textContent || '').length > 8)
+    const noteBelow = rows.every((r) => {
+      const code = r.querySelector('.bl-code')
+      const note = r.querySelector('.bl-doc')
+      return Boolean(code && note && (code.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING))
+    })
+    const docVisible = box ? getComputedStyle(box).display !== 'none' : false
+    document.querySelector('#briefModes m3e-button-segment[value="json"]')?.click()
+    await new Promise((r) => setTimeout(r, 180))
+    const after = document.getElementById('briefDoc')
+    return { rows: rows.length, keys, colorValue, documented, noteBelow, docVisible,
+      backToJson: after ? getComputedStyle(after).display === 'none' : false }
+  })()`)
+  check(s, 'brief 注释视图：每条值下面紧跟说明，JSON 档完全隐藏注释',
+    briefDoc.missing !== true && briefDoc.rows >= 10 && briefDoc.keys.includes('constraints')
+    && /^"color":/.test(briefDoc.colorValue) && briefDoc.documented === true
+    && briefDoc.noteBelow === true && briefDoc.docVisible === true && briefDoc.backToJson === true, briefDoc)
+
+  // 语言切换是 fade through：旧内容先淡出，换完再淡入；不留任何覆盖层
+  const langFx = await evaluate(`(async () => {
+    const html = document.documentElement
+    document.querySelector('#langSwitch [data-lang="zh"]')?.click()
+    await new Promise((r) => setTimeout(r, 900))
+    const bar = document.querySelector('.bar')
+    const before = bar ? getComputedStyle(bar).opacity : ''
+    document.querySelector('#langSwitch [data-lang="en"]')?.click()
+    const during = html.dataset.langFx || ''
+    await new Promise((r) => setTimeout(r, 90))
+    const mid = bar ? Number(getComputedStyle(bar).opacity) : -1
+    await new Promise((r) => setTimeout(r, 1400))
+    return {
+      during,
+      before,
+      mid,
+      after: html.dataset.langFx || '',
+      finalOpacity: bar ? Number(getComputedStyle(bar).opacity) : -1,
+      overlayLeft: Boolean(document.querySelector('.lang-transform')),
+      lang: html.lang,
+      copy: document.getElementById('copyBrief')?.textContent || '',
+    }
+  })()`)
+  check(s, '语言切换是 fade through：中段透明度下降、结束后回到 1，文案已换',
+    langFx.during === 'fade' && langFx.mid < 0.9 && Math.abs(langFx.finalOpacity - 1) < 0.01
+    && langFx.overlayLeft === false && langFx.after === '' && langFx.lang === 'en'
+    && langFx.copy === 'Copy brief', langFx)
+
+  // 英文模式下参考落地整块必须是英文（按钮、标题、说明、设备、脚注）
+  await send('Page.navigate', { url: `${BASE_URL}?ref=1&lang=en` })
+  await waitReady()
+  await sleep(900)
+  const en = await evaluate(`(() => ({
+    btn: document.getElementById('refOpenLabel')?.textContent || '',
+    title: document.querySelector('.ref-head strong')?.textContent || '',
+    phone: document.querySelector('[data-ref-mode="phone"]')?.textContent || '',
+    caption: document.querySelector('.ref-caption')?.textContent || '',
+    copyLink: document.getElementById('copyLink')?.textContent || '',
+  }))()`)
+  check(s, '英文模式下参考落地与复制链接都已翻译',
+    en.btn === 'Open reference' && en.title === 'Reference' && en.phone === 'Phone'
+    && /^Shapes /.test(en.caption) && en.copyLink === 'Copy link', en)
+
+  // 坏链接要说清楚，而不是静默停在默认态让人以为链接没生效
+  // 必须带一个 query 让整页重载：只改 fragment 不会重新执行模块，测的会是上一页的 DOM。
+  await send('Page.navigate', { url: `${BASE_URL}?badlink=1#${BRIEF_HASH_PARAM}=!!!bad!!!` })
+  await waitReady()
+  await sleep(900)
+  const badHint = await evaluate(`document.querySelector('.brief .hint')?.textContent || ''`)
+  check(s, '坏链接在 brief 面板里明说原因', /读不出来/.test(badHint), badHint.slice(0, 70))
+
   // 点导航切视图后刷新，要停在同一页 —— 靠 rail 点击把 view 写进地址栏。
   // 只断言"地址栏变了"和"刷新后还在"，不关心实现用的是 replaceState 还是别的。
   await open('?view=shape', { settle: 900 })
@@ -425,14 +599,15 @@ const VIEW_EXPECT = [
         withCat: q('#stageBody details.cat[data-cat-id]').length,
         commonOpen: !!c && c.open,
         commonCards: c ? c.querySelectorAll('.demo-card').length : 0,
+        commonLeads: c ? [...c.querySelectorAll('.demo-card')].filter((card) => card.querySelector('.demo-lead')).length : 0,
         grids: q('#stageBody .demo-grid').length,
       }
     })()`,
     // 不变量：卡片的重复只来自「常用」那一组；每个分类各有一片网格；
     // 多出来的那个 details 是没有 data-cat-id 的「未做演示」块。
     ok: (v) => v.cards >= 140 && v.uniqueTags === v.cards - v.commonCards && v.commonOpen === true
-      && v.commonCards > 0 && v.details === v.withCat + 1 && v.grids === v.withCat,
-    label: '卡片数 = 唯一 demo + 常用重复；每个分类一片网格；常用默认展开',
+      && v.commonCards > 0 && v.commonLeads === v.commonCards && v.details === v.withCat + 1 && v.grids === v.withCat,
+    label: '卡片数 = 唯一 demo + 常用重复；常用每张都有演示标题；每个分类一片网格',
   },
   {
     id: 'type',

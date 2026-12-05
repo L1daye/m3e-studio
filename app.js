@@ -69,7 +69,13 @@ import '@m3e/web/select.js'
 import '@m3e/web/slide-group.js'
 import '@m3e/web/stepper.js'
 import '@m3e/web/timepicker.js'
-import { CATEGORIES, DEMOS, ZH, FONTS } from './demos.js'
+import { CATEGORIES, DEMOS, DEMO_META, ZH, FONTS } from './demos.js'
+import {
+  easingPoints, curveStats, BRIEF_CONSTRAINTS, settleScheme as settleSchemePure, limitConstraints as limitConstraintsPure, normalizeLimits,
+  PALETTE_CAP, PALETTE_CHOICES, sanitizePalettes, paletteKey, luminanceOf, contrastRatioOf,
+  BRIEF_SCHEMA_VERSION, encodeBriefParam, decodeBriefParam, briefParamOf, BRIEF_HASH_PARAM,
+  VETOES, VETO_IDS, vetoConstraints, parseVetoes, referenceLayout, briefFields,
+} from './lib/pure.js'
 
 // manifest / shapes 是启动的必经之路。只要其中一次 fetch 撞上服务重启或瞬时断连，
 // 整个模块就会 reject —— 页面停成一屏静态 HTML：导航空、舞台空、brief 空，
@@ -240,28 +246,68 @@ const SPRING_SPEEDS = ['fast', 'default', 'slow']
 // 只影响挑选过程，不进 brief —— brief 永远只带当前生效的那一套，否则等于把决定权
 // 又还给了模型，选择器就不成立了。
 const PALETTE_KEY = 'm3e-studio:palettes'
-const PALETTE_CAP = 6
 const LIMIT_KEY = 'm3e-studio:limits'
-const PALETTE_CHOICES = { variant: VARIANTS, contrast: CONTRASTS, scheme: SCHEMES }
+const REJECT_KEY = 'm3e-studio:rejects'
+const DESIGN_KEY = 'm3e-studio:design'
+// 首次进入默认什么都不选；一旦用户开始挑，整套选择（配色、动效、字体、形状、组件）都要能刷新后回来。
+function loadDesign() {
+  const fallback = {
+    color: '#7c5cff', variant: 'expressive', contrast: 'standard', scheme: 'dark',
+    motion: 'expressive', spring: 'slow',
+    font: { family: 'system', size: 15, weight: 400 },
+    shapes: new Set(), components: new Set(),
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem(DESIGN_KEY) || 'null') || {}
+    const font = raw.font && typeof raw.font === 'object' ? raw.font : {}
+    const shapes = Array.isArray(raw.shapes)
+      ? raw.shapes.filter((name) => typeof name === 'string' && manifest.shapes.includes(name))
+      : []
+    const components = Array.isArray(raw.components)
+      ? raw.components.filter((tag) => typeof tag === 'string' && manifest.components.some((c) => c.tag === tag))
+      : []
+    return {
+      color: typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : fallback.color,
+      variant: VARIANTS.includes(raw.variant) ? raw.variant : fallback.variant,
+      contrast: CONTRASTS.includes(raw.contrast) ? raw.contrast : fallback.contrast,
+      scheme: SCHEMES.includes(raw.scheme) ? raw.scheme : fallback.scheme,
+      motion: MOTIONS.includes(raw.motion) ? raw.motion : fallback.motion,
+      spring: SPRING_SPEEDS.includes(raw.spring) ? raw.spring : fallback.spring,
+      font: {
+        family: FONTS.some((item) => item.id === font.family) ? font.family : fallback.font.family,
+        size: Number.isFinite(Number(font.size)) ? Number(font.size) : fallback.font.size,
+        weight: Number.isFinite(Number(font.weight)) ? Number(font.weight) : fallback.font.weight,
+      },
+      shapes: new Set(shapes),
+      components: new Set(components),
+    }
+  } catch { return fallback }
+}
+const savedDesign = loadDesign()
+// PALETTE_CAP / PALETTE_CHOICES 来自 lib/pure.js（白名单与上限和单测共用一份）。
 
 const state = {
   view: 'shape',
   query: '',
   lang: 'zh',
-  font: { family: 'system', size: 15, weight: 400 },
-  color: '#7c5cff', variant: 'expressive', contrast: 'standard', scheme: 'dark', motion: 'expressive',
-  spring: 'default',
+  font: savedDesign.font,
+  color: savedDesign.color, variant: savedDesign.variant, contrast: savedDesign.contrast, scheme: savedDesign.scheme, motion: savedDesign.motion,
+  spring: savedDesign.spring,
   // 数量预算：0 表示不限制。写成 constraints 里的 `shapes<=N` 而不是另起一个 budget 对象 ——
   // brief 只能有一套约束语法，两套的话模型不知道该听哪套，检查脚本也要写两份。
   limits: loadLimits(),
+  // 单条否决：用户明确说"这一条我不要"。进 brief 时写成 constraints 里的 no: <id>。
+  rejects: loadRejects(),
   // 存下来的几套候选配色；关掉页面也还在，选择器才有"来回比"的意义
   palettes: loadPalettes(),
-  shapes: new Set(['4-leaf-clover', 'gem', 'sunny', 'very-sunny']),
+  shapes: savedDesign.shapes,
   // 必须用真实的 demo.tag（m3e-*），不能用短 id：卡片的选中态是 `state.components.has(demo.tag)`
   // 算出来的，写短 id 会得到"brief 里有三条、界面上一条都不亮、而且永远删不掉"。
-  components: new Set(['m3e-switch', 'm3e-button', 'm3e-circular-progress-indicator']),
+  components: savedDesign.components,
   // 页面外壳自己的配色：不属于 brief，只决定 studio 长什么样
-  page: { color: '#7c5cff', scheme: 'dark' },
+  page: { color: '#7c5cff', scheme: 'dark', font: 'm3e', fontSize: 14 },
+  // brief 面板的两档视图：json = 原样，doc = 逐项说明
+  briefMode: 'json',
   composing: false,
   // 组件卡片的放大态 / 弹层演示（同一时刻各只有一个）
   // 放大态用 "分类:tag" 定位：同一个组件在「常用」和它自己的分类里各有一张卡，
@@ -273,6 +319,16 @@ const state = {
   // 令牌页：语义令牌从 #preview 现场枚举，组件令牌的清单是构建产物，输入时才懒加载
   tokenQuery: '',
   tokenCatalog: null,
+}
+
+function saveDesign() {
+  try {
+    localStorage.setItem(DESIGN_KEY, JSON.stringify({
+      color: state.color, variant: state.variant, contrast: state.contrast, scheme: state.scheme,
+      motion: state.motion, spring: state.spring, font: state.font,
+      shapes: [...state.shapes], components: [...state.components],
+    }))
+  } catch { /* 隐私模式写不了，忽略 */ }
 }
 
 // 界面文案：中英两套。组件名在中文下显示「中文 · tag」，英文下只显示 tag。
@@ -303,7 +359,7 @@ const TEXT = {
     trackSlide: '平移', trackScale: '缩放', trackRotate: '旋转', trackStretch: '拉伸',
     trackFade: '淡入', trackTint: '变色', trackSpatial: '空间运动（允许过冲）', trackEffects: '效果类属性（不过冲）',
     // 页面配色
-    pageTheme: '页面配色', pageThemeSeed: '主题色', pageThemeScheme: '明暗',
+    pageTheme: '页面配色', pageThemeSeed: '主题色', pageThemeScheme: '明暗', pageThemeFont: '字体', pageThemeSize: '字号',
     pageSchemeDark: '深色', pageSchemeLight: '浅色', pageSchemeAuto: '跟随系统',
     engineExpl: '页面配色只影响 studio 自己的外壳，不进 brief。',
     shapeMissing: '有 {n} 个形状没取到剪影，显示为方块。',
@@ -329,6 +385,12 @@ const TEXT = {
     contrastAllPass: '全部达到 AA 门槛。',
     contrastFail: '有 {n} 组低于 AA 门槛（正文 4.5、大字与图形 3.0）。换 variant 或把 contrast 调高通常能补上。',
     contrastHint: '这张表跟着「配色」页的种子色 / 变体 / 对比度实时变化。',
+    // 参考落地
+    refOpen: '看参考落地', refTitle: '参考落地', refPhone: '手机', refDesktop: '电脑',
+    refNote: '按当前 brief 的数量与预算生成的结构参考，不是成品，也不代表最终布局与文案。',
+    refShapes: '形状', refComponents: '组件', refColor: '配色', refTruncated: '（已按预算截断）',
+    refMore: '还有 {n} 个未展开', refModal: '{name} · 以浮层出现', refNoDemo: '{name}（无演示）',
+    refEmpty: '还没选组件：骨架只有外壳。', refLabel: '参考',
   },
   en: {
     subtitle: 'Pick shapes, color, motion, components and type, then export a brief the model implements.',
@@ -353,7 +415,7 @@ const TEXT = {
     ghostLabel: 'dashed = the other scheme ({name})', effectsSame: 'effects are identical in both schemes',
     trackSlide: 'translate', trackScale: 'scale', trackRotate: 'rotate', trackStretch: 'stretch',
     trackFade: 'fade', trackTint: 'tint', trackSpatial: 'spatial motion (overshoots)', trackEffects: 'effects (no overshoot)',
-    pageTheme: 'Page theme', pageThemeSeed: 'Accent', pageThemeScheme: 'Appearance',
+    pageTheme: 'Page theme', pageThemeSeed: 'Accent', pageThemeScheme: 'Appearance', pageThemeFont: 'Font', pageThemeSize: 'Size',
     pageSchemeDark: 'Dark', pageSchemeLight: 'Light', pageSchemeAuto: 'System',
     engineExpl: 'Page theme only repaints the studio shell; it never enters the brief.',
     shapeMissing: '{n} shapes have no clip and render as squares.',
@@ -379,6 +441,12 @@ const TEXT = {
     contrastAllPass: 'Every pair meets the AA threshold.',
     contrastFail: '{n} pairs fall below AA (4.5 for body text, 3.0 for large text and shapes). Raising contrast or changing the variant usually fixes it.',
     contrastHint: 'This table follows the seed, variant and contrast chosen on the Color page.',
+    // reference landing
+    refOpen: 'Open reference', refTitle: 'Reference', refPhone: 'Phone', refDesktop: 'Desktop',
+    refNote: 'A structural sketch built from this brief’s counts and budgets — not a finished screen, and not the final layout or copy.',
+    refShapes: 'Shapes', refComponents: 'Components', refColor: 'Palette', refTruncated: ' (truncated to budget)',
+    refMore: '{n} more not shown', refModal: '{name} · appears as an overlay', refNoDemo: '{name} (no demo)',
+    refEmpty: 'No components yet — the shell only.', refLabel: 'Reference',
   },
 }
 const t = (key) => (TEXT[state.lang] || TEXT.zh)[key] || key
@@ -477,36 +545,10 @@ async function cacheSchemeSprings(motion) {
 //   expressive → `350ms cubic-bezier(0.42,1.67,0.21,0.90)`（写死的曲线）
 //   standard   → `500ms linear(0, 0.0012 0.5%, …)`（按阻尼/刚度算出来的分段线性）
 // 两种都得画得出来，否则用户看到的是一张空图。
-function easingPoints(raw) {
-  const text = String(raw || '').trim()
-  const bezier = /^([\d.]+)ms\s+cubic-bezier\(([^)]+)\)/.exec(text)
-  if (bezier) {
-    const [x1, y1, x2, y2] = bezier[2].split(',').map((value) => Number(value.trim()))
-    const at = (t, p1, p2) => 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3
-    const points = []
-    for (let i = 0; i <= 48; i += 1) { const t = i / 48; points.push({ x: at(t, x1, x2), y: at(t, y1, y2) }) }
-    return { duration: Number(bezier[1]), points }
-  }
-  const linear = /^([\d.]+)ms\s+linear\(([^)]+)\)/.exec(text)
-  if (linear) {
-    const parts = linear[2].split(',').map((part) => part.trim()).filter(Boolean)
-    const points = parts.map((part, index) => {
-      const [value, percent] = part.split(/\s+/)
-      const x = percent && percent.endsWith('%') ? Number(percent.slice(0, -1)) / 100 : index / Math.max(1, parts.length - 1)
-      return { x, y: Number(value) }
-    }).sort((a, b) => a.x - b.x)
-    return { duration: Number(linear[1]), points }
-  }
-  return null
-}
+// easingPoints 搬到 lib/pure.js（可单测）。这里保留语义：见 import。
 
 // 弹簧会过冲（y > 1），纵轴按实测的最高点自适应，不然 expressive 的峰会被切掉
-function curveStats(easing) {
-  if (!easing || easing.points.length < 2) return null
-  let peak = 1
-  for (const point of easing.points) if (point.y > peak) peak = point.y
-  return { duration: Math.round(easing.duration), overshoot: Math.round((peak - 1) * 100) }
-}
+// curveStats 搬到 lib/pure.js。
 
 function curveSvg(easing, ghost, size = 150) {
   if (!easing || easing.points.length < 2) return ''
@@ -563,22 +605,17 @@ function curveCard(kind, easing, ghost, ghostNote, sameInBoth) {
 // container 色套一层 filter: hue-rotate()，令牌本身是对的，用出来却在色板外——
 // 整屏单色、封面横跨色环，观感就是"配色辣眼睛"。第四条来自对照实验：brief 里
 // components[] 越长，模型实现的东西越多，所以清单一旦给了就必须被用上。
-const BRIEF_CONSTRAINTS = [
-  'color-tokens-only',
-  'derived-color-color-mix-only',
-  'no-filter-hue-rotate-hsl-raw-hex',
-  'use-every-listed-component',
-]
+// BRIEF_CONSTRAINTS 搬到 lib/pure.js。
 // brief 是给别人实现的约束，不能留「由读者决定」的字段。scheme 写 auto 时，真正的深浅
 // 由打开页面的那台机器决定（prefers-color-scheme）——同一份 brief 在两台机上算出两套颜色，
 // 看上去像"两边算法不一致"。所以导出时先把它落成具体值，原意另存为 schemeIntent。
-function settleScheme(value) {
-  if (value !== 'auto') return value
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-}
+// 纯逻辑在 lib/pure.js；这里只负责把浏览器里的 prefers-color-scheme 喂进去。
+const settleScheme = (value) => settleSchemePure(value, window.matchMedia('(prefers-color-scheme: light)').matches)
 function brief() {
   const scheme = settleScheme(state.scheme)
   return {
+    // 版本必须打头：它决定读者怎么解释后面每一个字段。
+    v: BRIEF_SCHEMA_VERSION,
     color: state.color, variant: state.variant, contrast: state.contrast, scheme,
     ...(state.scheme === 'auto' ? { schemeIntent: 'auto' } : {}),
     motion: state.motion, spring: state.spring,
@@ -590,7 +627,8 @@ function brief() {
       })),
     font: { family: state.font.family, size: state.font.size, weight: state.font.weight },
     shapes: [...state.shapes], components: [...state.components],
-    constraints: [...BRIEF_CONSTRAINTS, ...limitConstraints()],
+    // 约束串只有这一套语法：预算写 key<=N，否决写 no: <id>，不另起 rejects 对象。
+    constraints: [...BRIEF_CONSTRAINTS, ...limitConstraints(), ...vetoConstraints(state.rejects)],
     // 记名字也记版本：颜色是算出来的，不写清楚是谁按什么版本算的，"同一个种子"就没有锁死。
     generatedBy: { name: 'm3e-studio', app: buildInfo.app, theme: `@m3e/web@${buildInfo.theme}` },
   }
@@ -630,26 +668,14 @@ function shapeView() {
 const ROLE_TOKENS = ['primary', 'secondary', 'tertiary', 'error', 'surface-container', 'on-surface']
 
 /* ---------------- 配色方案 ---------------- */
-const paletteKey = (p) => `${p.color}|${p.variant}|${p.contrast}|${p.scheme}`
+// paletteKey 来自 lib/pure.js。
 const currentPalette = () => ({
   color: state.color, variant: state.variant, contrast: state.contrast, scheme: state.scheme,
 })
 function loadPalettes() {
   try {
-    const raw = JSON.parse(localStorage.getItem(PALETTE_KEY) || '[]')
-    if (!Array.isArray(raw)) return []
-    // 存坏的值会让 m3e-theme 抛错、整套 --md-sys-color-* 停在空串上（页面看着"字发红、
-    // 按钮没底色"），所以读回来先过白名单，认不出的直接丢掉。
-    return raw.filter((p) => p && typeof p === 'object'
-      && typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color)
-      && PALETTE_CHOICES.variant.includes(p.variant)
-      && PALETTE_CHOICES.contrast.includes(p.contrast)
-      && PALETTE_CHOICES.scheme.includes(p.scheme),
-    ).map((p) => ({
-      color: p.color, variant: p.variant, contrast: p.contrast, scheme: p.scheme,
-      // pick = 进不进 brief。老存档没这个字段，默认放进去。
-      pick: p.pick !== false,
-    })).slice(0, PALETTE_CAP)
+    // 白名单与上限在 lib/pure.js 里（可单测）：坏存档会让 m3e-theme 抛错，整套 token 停在空串。
+    return sanitizePalettes(JSON.parse(localStorage.getItem(PALETTE_KEY) || '[]'), PALETTE_CHOICES, PALETTE_CAP)
   } catch { return [] }
 }
 function savePalettes() {
@@ -661,42 +687,55 @@ function savePalettes() {
 // 所以除了挑哪些，还要能说「最多几个」。0 表示不限制，此时不写进 brief —— 没设的约束
 // 不该出现在里面，否则模型会以为你在要求"最少 0 个"。
 function loadLimits() {
-  const zero = { shapes: 0, components: 0, roles: 0 }
-  try {
-    const raw = JSON.parse(localStorage.getItem(LIMIT_KEY) || 'null')
-    if (!raw || typeof raw !== 'object') return zero
-    const pick = (value) => {
-      const n = Math.trunc(Number(value))
-      return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 0
-    }
-    return { shapes: pick(raw.shapes), components: pick(raw.components), roles: pick(raw.roles) }
-  } catch { return zero }
+  try { return normalizeLimits(JSON.parse(localStorage.getItem(LIMIT_KEY) || 'null')) }
+  catch { return { shapes: 0, components: 0, roles: 0 } }
 }
 function saveLimits() {
   try { localStorage.setItem(LIMIT_KEY, JSON.stringify(state.limits)) } catch { /* 隐私模式写不了，忽略 */ }
 }
+// 否决词表只在 lib/pure.js 里维护一份；存档里认不出的 id 直接丢掉，避免旧版本留下幽灵项。
+function loadRejects() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REJECT_KEY) || '[]')
+    if (!Array.isArray(raw)) return new Set()
+    return new Set(raw.filter((id) => VETO_IDS.includes(id)))
+  } catch { return new Set() }
+}
+function saveRejects() {
+  try { localStorage.setItem(REJECT_KEY, JSON.stringify([...state.rejects])) } catch { /* 忽略 */ }
+}
 // 预算写成约束串而不是另起 budget 对象：brief 只有 constraints 这一套约束语法。
 // 解析方（模型、scripts/check-brief.mjs）按 `key<=N` 读，加一条不需要改 schema。
-function limitConstraints() {
-  const limits = state.limits || {}
-  return ['shapes', 'components', 'roles']
-    .filter((key) => limits[key] > 0)
-    .map((key) => `${key}<=${limits[key]}`)
-}
+const limitConstraints = () => limitConstraintsPure(state.limits)
 const LIMIT_FIELDS = [
   { key: 'shapes', zh: '形状 ≤', en: 'Shapes ≤' },
   { key: 'components', zh: '组件 ≤', en: 'Components ≤' },
   { key: 'roles', zh: '角色 ≤', en: 'Roles ≤' },
 ]
+// 否决开关：每个 chip 是一个词表里的 id，点亮就写进 brief 的 constraints。
+function renderRejects() {
+  const box = document.getElementById('briefRejects')
+  if (!box) return
+  box.setAttribute('aria-label', state.lang === 'zh' ? '单条否决' : 'Rejections')
+  box.innerHTML = VETOES.map(({ id, zh, en }) => {
+    const on = state.rejects.has(id)
+    return `<m3e-filter-chip value="${id}" data-reject="${id}"${on ? ' selected' : ''}
+      title="${esc(id)}">${esc(state.lang === 'zh' ? zh : en)}</m3e-filter-chip>`
+  }).join('')
+}
+
 function renderLimits() {
   const box = document.getElementById('briefLimits')
   if (!box) return
   box.setAttribute('aria-label', state.lang === 'zh' ? '数量预算' : 'Quantity budget')
   box.innerHTML = LIMIT_FIELDS.map(({ key, zh, en }) => {
     const label = state.lang === 'zh' ? zh : en
-    return `<label class="limit"><span>${esc(label)}</span>
-      <input type="number" min="0" max="999" step="1" inputmode="numeric"
-             data-limit="${key}" value="${state.limits[key] || 0}" aria-label="${esc(label)}"></label>`
+    const id = `limit-${key}`
+    return `<m3e-form-field class="limit" variant="filled" float-label="always" hide-subscript="always">
+      <label slot="label" for="${id}">${esc(label)}</label>
+      <input id="${id}" type="number" min="0" max="999" step="1" inputmode="numeric"
+             data-limit="${key}" value="${state.limits[key] || 0}" aria-label="${esc(label)}">
+    </m3e-form-field>`
   }).join('')
 }
 
@@ -851,6 +890,14 @@ function buildDemoCard(demo, catId) {
   stage.innerHTML = demo.modal
     ? `<span class="demo-modal-hint">▶<small>${esc(t('demoOpen'))}</small></span>`
     : demo.html
+  const meta = DEMO_META[demo.tag]
+  if (meta && meta.height) stage.style.setProperty('--demo-stage-height', `${meta.height}px`)
+  let lead = null
+  if (meta) {
+    lead = document.createElement('p')
+    lead.className = 'demo-lead'
+    lead.textContent = state.lang === 'zh' ? meta.titleZh : meta.titleEn
+  }
   const name = document.createElement('span')
   name.className = 'demo-name'
   name.textContent = label(demo.tag)
@@ -879,6 +926,7 @@ function buildDemoCard(demo, catId) {
     for (const el of document.querySelectorAll(`.demo-card[data-tag="${CSS.escape(demo.tag)}"]`)) {
       el.classList.toggle('is-picked', picked)
     }
+    saveDesign()
     renderBrief()
   }
   // 名字和按钮排在同一行：长 tag 自己换行，按钮永远在行尾。
@@ -886,7 +934,14 @@ function buildDemoCard(demo, catId) {
   const row = document.createElement('div')
   row.className = 'demo-name-row'
   row.append(name, expand)
+  if (lead) card.append(lead)
   card.append(stage, row)
+  if (meta && meta.hintZh) {
+    const hint = document.createElement('p')
+    hint.className = 'demo-hint'
+    hint.textContent = state.lang === 'zh' ? meta.hintZh : meta.hintEn
+    card.append(hint)
+  }
   if (demo.manual) activateManualDemo(stage, demo.manual)
   // 展开态不只是"把空白放大"：把这段标记也放出来，看到的是"组件 + 它是怎么写的"
   setCardOpen(card, demo, open)
@@ -982,7 +1037,11 @@ function playCardFlip(card, pinned, opening, first, last, firstStageHeight, last
     ? leavingDetail.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FLIP_MS, easing, fill: 'both' })
     : null
 
-  box.addEventListener('finish', () => {
+  document.documentElement.classList.add('demo-flipping')
+  let settled = false
+  const finish = () => {
+    if (settled) return
+    settled = true
     box.cancel()
     stageAnim?.cancel()
     detailAnim?.cancel()
@@ -990,11 +1049,14 @@ function playCardFlip(card, pinned, opening, first, last, firstStageHeight, last
     for (const prop of ['position', 'margin', 'left', 'top', 'width', 'height', 'zIndex']) card.style[prop] = ''
     placeholder.remove()
     leavingDetail?.remove()
+    document.documentElement.classList.remove('demo-flipping')
     if (!card.isConnected || !opening) return
     // 动画结束后再滚：卡片已经在文档流里，滚动不会和 fixed 打架
     const rect = card.getBoundingClientRect()
     if (rect.top < 8 || rect.bottom > innerHeight - 8) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, { once: true })
+  }
+  box.addEventListener('finish', finish, { once: true })
+  box.addEventListener('cancel', finish, { once: true })
 }
 
 // 兄弟卡联动：展开/收起会让整片网格重排，兄弟们的位置是瞬间跳过去的。
@@ -1653,9 +1715,172 @@ function renderStage() {
 }
 function renderBrief() {
   // 每次都现查节点：初次渲染时缓存的引用在某些时序下会指向还没稳定下来的节点
+  const data = brief()
   const node = document.getElementById('briefBody')
-  if (node) node.textContent = JSON.stringify(brief(), null, 2)
+  if (node) node.textContent = JSON.stringify(data, null, 2)
+  renderBriefDoc(data)
+  // 两档由 data-brief-mode 决定：JSON 看原样，注释看每一项是什么
+  const doc = document.getElementById('briefDoc')
+  if (node && doc) {
+    const isDoc = state.briefMode === 'doc'
+    node.hidden = isDoc
+    doc.hidden = !isDoc
+  }
+  const modes = document.getElementById('briefModes')
+  if (modes) {
+    for (const seg of modes.querySelectorAll('m3e-button-segment')) {
+      seg.toggleAttribute('checked', seg.getAttribute('value') === state.briefMode)
+    }
+  }
 }
+
+// 「注释」档排成一份带注解的 JSON：每个字段的值原样列出，说明紧跟在它下面。
+// 顺序取 Object.keys(data)，与右上角 JSON 档逐行对应——读的人不需要在两张表之间找对应。
+function renderBriefDoc(data) {
+  const box = document.getElementById('briefDoc')
+  if (!box) return
+  const docs = new Map(briefFields(data).map((field) => [field.key, field]))
+  const keys = Object.keys(data)
+  box.innerHTML = keys.map((key, index) => {
+    const doc = docs.get(key)
+    const text = JSON.stringify({ [key]: data[key] }, null, 2)
+      .split('\n')
+      .slice(1, -1)
+      .map((line) => line.replace(/^  /, ''))
+      .join('\n')
+    const [first, ...rest] = text.split('\n')
+    const match = first.match(/^("(?:[^"\\]|\\.)*")(: )(.*)$/)
+    const head = match
+      ? `<span class="bl-key">${esc(match[1])}</span>${esc(match[2])}<span class="bl-val">${esc(match[3])}</span>`
+      : esc(first)
+    const body = [head, ...rest.map((line) => esc(line))].join('\n')
+    const comma = index === keys.length - 1 ? '' : ','
+    return `<div class="brief-line">
+      <pre class="bl-code">${body}${comma}</pre>
+      <p class="bl-doc">${esc(doc ? (state.lang === 'zh' ? doc.zh : doc.en) : '')}</p>
+    </div>`
+  }).join('')
+}
+
+// 参考落地：把选中的组件按"屏幕上该待的位置"排成一屏，而不是竖着列成清单。
+// 组件本身用 demos.js 的真实 HTML 渲染；布局只用 CSS 网格，不引入任何文档模型——
+// 这里是"看一眼约束的后果"，不是画布。
+// ?refmode=desktop 便于截图与评审；否则默认手机
+let refPlatform = new URLSearchParams(location.search).get('refmode') === 'desktop' ? 'desktop' : 'phone'
+let refSwitchAnim = null
+
+function renderReference() {
+  const host = document.getElementById('refBody')
+  if (!host) return
+  const ref = referenceLayout(brief())
+  const z = ref.zones
+  const demoOf = (tag) => DEMOS.find((d) => d.tag === tag && d.html)
+  const live = (tag, extra = '') => {
+    const demo = demoOf(tag)
+    if (!demo) return `<div class="ref-ph ${extra}">${esc(fmt('refNoDemo', { name: tag.replace(/^m3e-/, '') }))}</div>`
+    if (demo.modal) return `<div class="ref-modal">${esc(fmt('refModal', { name: tag.replace(/^m3e-/, '') }))}</div>`
+    return `<div class="ref-live ${extra}">${demo.html}</div>`
+  }
+  // 区域分工：顶栏 / 标签条 / 主内容 / 表单 / 进度 / 动作 / 浮层。
+  // 主内容与表单在手机上竖排，在电脑上并成两栏——这就是平台切换真正改变的东西。
+  const bar = z.bar.length ? z.bar.map((item) => live(item)).join('') : `<div class="ref-appbar"><span class="ref-dot"></span><strong>${esc(t('refLabel'))}</strong><span class="ref-dot"></span></div>`
+  const tabs = z.tabs.map((t) => live(t, 'ref-tab-item')).join('')
+  const content = [...z.block, ...z.icon].map((t) => live(t, 'ref-block-item')).join('')
+  const form = [...z.input, ...z.control, ...z.progress].map((t) => live(t, 'ref-form-item')).join('')
+  const actions = z.action.map((t) => live(t, 'ref-action-item')).join('')
+  const overlay = z.overlay.map((t) => live(t)).join('')
+  const shapes = ref.shapes.map((name) => `<span class="ref-shape">${shapeVisual(name, 24)}</span>`).join('')
+  const moreShapes = ref.shapesRest > 0 ? `<span class="ref-more">+${ref.shapesRest}</span>` : ''
+  const moreComps = ref.rest > 0 ? `<div class="ref-more">${esc(fmt('refMore', { n: ref.rest }))}</div>` : ''
+  const hasContent = content || form || actions
+  // 用户自己选了 m3e-fab 时，动作区里已经有一个真的 FAB，角落那个装饰块就多余了。
+  const fabSelected = (brief().components || []).includes('m3e-fab')
+  host.innerHTML = `
+    <div class="ref-screen is-${refPlatform}">
+      ${bar}
+      ${tabs ? `<div class="ref-tabs">${tabs}</div>` : ''}
+      ${shapes ? `<div class="ref-row ref-shapes">${shapes}${moreShapes}</div>` : ''}
+      <div class="ref-grid">
+        ${content ? `<div class="ref-cell main">${content}</div>` : ''}
+        ${form ? `<div class="ref-cell side">${form}</div>` : ''}
+      </div>
+      ${actions ? `<div class="ref-actions">${actions}</div>` : ''}
+      ${overlay}
+      ${moreComps}
+      ${hasContent ? '' : `<div class="ref-empty">${esc(t('refEmpty'))}</div>`}
+      ${ref.fab && !fabSelected ? '<div class="ref-fab"></div>' : ''}
+    </div>
+    <p class="ref-caption">${esc(t('refShapes'))} ${ref.counts.shapes} · ${esc(t('refComponents'))} ${ref.counts.components}${ref.counts.truncated ? esc(t('refTruncated')) : ''} · ${esc(t('refColor'))} ${esc(brief().color)} / ${esc(brief().variant)} / ${esc(brief().scheme)}</p>
+  `
+  reviveZeroSized(host)
+  wireGestureReadout(host)
+  // 平台切换按钮的状态跟着重画走，避免两个按钮都"看起来选中"
+  for (const btn of host.parentElement.querySelectorAll('[data-ref-mode]')) {
+    btn.classList.toggle('on', btn.dataset.refMode === refPlatform)
+  }
+}
+const refLayer = document.getElementById('refLayer')
+const openReference = document.getElementById('openReference')
+const closeReference = document.getElementById('closeReference')
+// 入场/退场：hidden 是瞬时开关，直接切会"啪"地出现。先取消 hidden，下一帧再加 is-open，
+// 浏览器才有一帧的初始状态可以过渡；关闭反过来，等过渡跑完再藏。
+const openRefPanel = () => {
+  if (!refLayer) return
+  renderReference()
+  refLayer.hidden = false
+  requestAnimationFrame(() => refLayer.classList.add('is-open'))
+}
+const closeRefPanel = () => {
+  if (!refLayer || refLayer.hidden) return
+  refLayer.classList.remove('is-open')
+  const hide = () => { refLayer.hidden = true; refLayer.removeEventListener('transitionend', hide) }
+  refLayer.addEventListener('transitionend', hide, { once: true })
+  setTimeout(hide, 260)   // 过渡被系统关掉时（reduced-motion）兜底
+}
+// 设备切换：只改画框宽度与列数，不重建 DOM——重建会把里面的 demo 组件重新入场，
+// 也看不出"从手机窄屏展开到电脑宽屏"的连续性。宽度用 expressive 的 fast 弹簧做形变。
+function syncRefModeButtons() {
+  const host = document.getElementById('refBody')
+  if (!host) return
+  for (const btn of host.parentElement.querySelectorAll('[data-ref-mode]')) {
+    btn.classList.toggle('on', btn.dataset.refMode === refPlatform)
+  }
+}
+function switchRefPlatform(next) {
+  const host = document.getElementById('refBody')
+  const screen = host && host.querySelector('.ref-screen')
+  if (!screen) { refPlatform = next; renderReference(); return }
+  if (next === refPlatform) return
+  const before = screen.getBoundingClientRect()
+  refPlatform = next
+  screen.classList.toggle('is-phone', next === 'phone')
+  screen.classList.toggle('is-desktop', next === 'desktop')
+  syncRefModeButtons()
+  const after = screen.getBoundingClientRect()
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  // 固定用 expressive 的 fast-spatial：这是切换画框的动效参数，不跟 brief 的 spring 档走。
+  const raw = (schemeSprings.expressive && schemeSprings.expressive['fast-spatial']) || springs['fast-spatial'] || ''
+  const match = /^([\d.]+)ms\s+(.+)$/.exec(raw)
+  const easing = match && CSS.supports('animation-timing-function', match[2]) ? match[2] : 'cubic-bezier(.2, 0, 0, 1)'
+  const duration = match ? Math.round(Number(match[1])) : 350
+  try {
+    if (refSwitchAnim) refSwitchAnim.cancel()
+    refSwitchAnim = screen.animate([
+      { width: `${before.width}px`, height: `${before.height}px`, opacity: .68 },
+      { width: `${after.width}px`, height: `${after.height}px`, opacity: 1 },
+    ], { duration, easing, fill: 'none' })
+    refSwitchAnim.finished.catch(() => {}).finally(() => { refSwitchAnim = null })
+  } catch { refSwitchAnim = null }
+}
+document.addEventListener('click', (event) => {
+  const btn = event.target.closest && event.target.closest('[data-ref-mode]')
+  if (!btn) return
+  switchRefPlatform(btn.dataset.refMode === 'desktop' ? 'desktop' : 'phone')
+})
+if (openReference) openReference.addEventListener('click', openRefPanel)
+if (closeReference) closeReference.addEventListener('click', closeRefPanel)
+if (refLayer) refLayer.addEventListener('click', (event) => { if (event.target === refLayer) closeRefPanel() })
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeRefPanel() })
 
 // 舞台外壳跟着「页面配色」走，设计配色不再重刷整块舞台：
 // 它只作用在各视图自己的预览窗口里（配色页的色板、组件页的组件预览）。
@@ -1721,6 +1946,12 @@ async function repaintWhenPaletteSettled() {
 
 /* ---------------- 页面外壳配色：不属于 brief，只决定 studio 自己长什么样 ---------------- */
 const PAGE_KEY = 'm3e-studio:page'
+// Page-shell font choices. The first stack is the M3E default: Roboto with the CJK fallbacks;
+// the others reuse the same presets as the type page so the page and the preview do not invent two vocabularies.
+const PAGE_FONTS = [
+  { id: 'm3e', label: 'M3E 默认', labelEn: 'M3E default', stack: 'Roboto, "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif' },
+  ...FONTS,
+]
 const pageIsDark = () => (state.page.scheme === 'auto'
   ? !window.matchMedia('(prefers-color-scheme: light)').matches
   : state.page.scheme !== 'light')
@@ -1752,10 +1983,19 @@ function syncPageSurface() {
   // 把首帧直接涂对；否则先吃到兜底的 #121016，等主题算完再跳成真底色，看起来就是闪一下。
   try {
     const saved = JSON.parse(localStorage.getItem(PAGE_KEY) || 'null') || {}
-    if (surface && saved.surface !== surface) {
+    // 首帧预涂需要的不只是 surface：把整组页面角色色一起存，刷新时才不会先闪回默认紫。
+    if (surface || primary) {
       saved.color = state.page.color
       saved.scheme = state.page.scheme
-      saved.surface = surface
+      if (surface) saved.surface = surface
+      if (primary) saved.primary = primary
+      if (onSurface) saved.onSurface = onSurface
+      if (onPrimary) saved.onPrimary = onPrimary
+      if (primaryContainer) saved.primaryContainer = primaryContainer
+      if (onPrimaryContainer) saved.onPrimaryContainer = onPrimaryContainer
+      const fontStack = (PAGE_FONTS.find((font) => font.id === state.page.font) || PAGE_FONTS[0]).stack
+      if (fontStack) saved.fontStack = fontStack
+      saved.fontSize = state.page.fontSize
       localStorage.setItem(PAGE_KEY, JSON.stringify(saved))
     }
   } catch { /* 隐私模式写不了，忽略 */ }
@@ -1766,6 +2006,9 @@ function applyPageTheme() {
   if (!shell) return
   shell.setAttribute('color', state.page.color)
   shell.setAttribute('scheme', state.page.scheme)
+  const pageFont = PAGE_FONTS.find((font) => font.id === state.page.font) || PAGE_FONTS[0]
+  shell.style.fontFamily = pageFont.stack
+  document.documentElement.style.setProperty('--page-font-size', `${state.page.fontSize}px`)
   // 舞台外壳跟页面配色同源，换配色时一起刷新
   applyPreviewTheme()
   try { localStorage.setItem(PAGE_KEY, JSON.stringify(state.page)) } catch { /* 隐私模式下写不了，忽略 */ }
@@ -1778,10 +2021,14 @@ function renderPageThemeChrome() {
   if (!panel) return
   const seedLabel = panel.querySelector('[data-label="seed"]')
   const schemeLabel = panel.querySelector('[data-label="scheme"]')
+  const fontLabel = panel.querySelector('[data-label="font"]')
+  const sizeLabel = panel.querySelector('[data-label="size"]')
   const note = panel.querySelector('.page-theme-note')
   const toggle = document.getElementById('pageThemeToggle')
   if (seedLabel) seedLabel.textContent = t('pageThemeSeed')
   if (schemeLabel) schemeLabel.textContent = t('pageThemeScheme')
+  if (fontLabel) fontLabel.textContent = t('pageThemeFont')
+  if (sizeLabel) sizeLabel.textContent = t('pageThemeSize')
   if (note) note.textContent = t('engineExpl')
   if (toggle) { toggle.setAttribute('aria-label', t('pageTheme')); toggle.title = t('pageTheme') }
   // 面板标题和三档明暗的文案以前写死在 index.html 里，切到英文会露出中文 —— 这里统一接管
@@ -1797,8 +2044,17 @@ function renderPageThemeChrome() {
   for (const pill of panel.querySelectorAll('[data-page-scheme]')) {
     pill.classList.toggle('on', pill.dataset.pageScheme === state.page.scheme)
   }
+  const fontBox = document.getElementById('pageFontPills')
+  if (fontBox) {
+    fontBox.innerHTML = PAGE_FONTS.map((font) => `<button type="button" data-page-font="${font.id}" class="${state.page.font === font.id ? 'on' : ''}">${esc(state.lang === 'zh' ? font.label : font.labelEn)}</button>`).join('')
+  }
   const custom = document.getElementById('pageCustomColor')
   if (custom) { custom.value = state.page.color; custom.setAttribute('aria-label', t('pageThemeSeed')) }
+  const size = document.getElementById('pageFontSize')
+  const sizeThumb = size && (size.thumb || size.querySelector('m3e-slider-thumb'))
+  if (sizeThumb) sizeThumb.value = state.page.fontSize
+  const sizeValue = document.getElementById('pageFontSizeValue')
+  if (sizeValue) sizeValue.textContent = `${state.page.fontSize}px`
 }
 
 // 每条轨道都用主题自己的 token 做 transition：过冲、回弹都是真弹簧算出来的
@@ -1841,6 +2097,7 @@ function playMotion(only) {
 async function changeMotion(act, value) {
   const previous = springSig
   state[act] = value
+  saveDesign()
   applyPreviewTheme()
   for (const pill of stageBody.querySelectorAll(`.pill[data-act="${act}"]`)) {
     pill.classList.toggle('on', pill.dataset.value === value)
@@ -1902,16 +2159,7 @@ function rgbOf(varName) {
   return parts.slice(0, 3)
 }
 
-const srgbLinear = (channel) => {
-  const c = channel / 255
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-}
-const luminanceOf = ([r, g, b]) => 0.2126 * srgbLinear(r) + 0.7152 * srgbLinear(g) + 0.0722 * srgbLinear(b)
-function contrastRatioOf(a, b) {
-  const high = Math.max(luminanceOf(a), luminanceOf(b))
-  const low = Math.min(luminanceOf(a), luminanceOf(b))
-  return (high + 0.05) / (low + 0.05)
-}
+// luminanceOf / contrastRatioOf 来自 lib/pure.js（WCAG sRGB 线性化，可单测）。
 
 // 配对按"界面上真会同时出现的组合"挑，不按角色清单排。
 // min 用 WCAG AA：正文 4.5、大字与图形 3.0。低于 3 的一律不合格。
@@ -2077,15 +2325,42 @@ function renderChrome() {
   if (subtitle) subtitle.textContent = t('subtitle')
   const copy = document.getElementById('copyBrief')
   if (copy && !copy.dataset.busy) copy.textContent = t('copy')
+  // 复制链接按钮同样要跟语言走；busy 时不覆盖，否则会把"已复制 (n 字符)"顶掉。
+  const copyLinkBtn = document.getElementById('copyLink')
+  if (copyLinkBtn && !copyLinkBtn.dataset.busy) copyLinkBtn.textContent = state.lang === 'zh' ? '复制链接' : 'Copy link'
   for (const button of document.querySelectorAll('#langSwitch button')) button.classList.toggle('on', button.dataset.lang === state.lang)
   const selected = document.querySelector('.brief h2')
   if (selected) selected.textContent = t('selected')
   const hint = document.querySelector('.brief .hint')
   if (hint) hint.textContent = t('briefHint')
+  // 参考落地的静态文案（按钮、标题、说明、设备切换）也必须在切语言时更新，
+  // 否则整页变英文、只有这块还是中文。
+  const refLabel = document.getElementById('refOpenLabel')
+  if (refLabel) refLabel.textContent = t('refOpen')
+  // brief 视图的分段按钮也要跟语言走：JSON 两边都叫 JSON，注释在英文里叫 Notes。
+  const briefModes = document.getElementById('briefModes')
+  if (briefModes) {
+    briefModes.setAttribute('aria-label', state.lang === 'zh' ? 'brief 视图' : 'Brief view')
+    const docSeg = briefModes.querySelector('m3e-button-segment[value="doc"]')
+    if (docSeg) docSeg.textContent = state.lang === 'zh' ? '注释' : 'Notes'
+  }
+  const refTitle = document.querySelector('.ref-head strong')
+  if (refTitle) refTitle.textContent = t('refTitle')
+  const refNote = document.querySelector('.ref-note')
+  if (refNote) refNote.textContent = t('refNote')
+  for (const btn of document.querySelectorAll('[data-ref-mode]')) {
+    btn.textContent = btn.dataset.refMode === 'desktop' ? t('refDesktop') : t('refPhone')
+  }
+  const refLayerEl = document.getElementById('refLayer')
+  if (refLayerEl) {
+    refLayerEl.querySelector('.ref-panel')?.setAttribute('aria-label', t('refTitle'))
+    // 面板开着时立刻重画，让里面的标签跟着换语言
+    if (!refLayerEl.hidden) renderReference()
+  }
   renderPageThemeChrome()
 }
 
-function renderAll() { applyFont(); applyPreviewTheme(); renderChrome(); renderRail(); renderStage(); renderLimits(); renderBrief() }
+function renderAll() { applyFont(); applyPreviewTheme(); renderChrome(); renderRail(); renderStage(); renderLimits(); renderRejects(); renderBrief() }
 
 // 刷新要停在同一页。用 replaceState 而不是 pushState：切视图是同一页里的局部变化，
 // 塞进历史会让后退键变成"上一个视图"，那不是用户理解的后退。
@@ -2148,18 +2423,23 @@ stageBody.addEventListener('click', (event) => {
     const name = target.dataset.name
     if (state.shapes.has(name)) state.shapes.delete(name); else state.shapes.add(name)
     target.classList.toggle('on', state.shapes.has(name))
+    saveDesign()
     renderBrief()
   } else if (act === 'color') {
     state.color = target.dataset.hex
+    saveDesign()
     applyPreviewTheme(); renderStage(); renderBrief()
   } else if (act === 'font-family') {
     state.font.family = target.dataset.value
+    saveDesign()
     applyFont(); renderStage(); renderBrief()
   } else if (act === 'font-size' || act === 'font-weight') {
     state.font[act === 'font-size' ? 'size' : 'weight'] = Number(target.dataset.value)
+    saveDesign()
     applyFont(); renderStage(); renderBrief()
   } else if (act === 'variant' || act === 'contrast' || act === 'scheme') {
     state[act] = target.dataset.value
+    saveDesign()
     applyPreviewTheme(); renderStage(); renderBrief()
   } else if (act === 'palette-save') {
     const next = currentPalette()
@@ -2175,6 +2455,7 @@ stageBody.addEventListener('click', (event) => {
     if (picked) {
       state.color = picked.color; state.variant = picked.variant
       state.contrast = picked.contrast; state.scheme = picked.scheme
+      saveDesign()
       applyPreviewTheme(); renderStage(); renderBrief()
     }
   } else if (act === 'palette-del') {
@@ -2204,6 +2485,7 @@ stageBody.addEventListener('change', (event) => {
   if (!target || target.dataset.act !== 'component') return
   const id = target.dataset.id
   if (target.checked) state.components.add(id); else state.components.delete(id)
+  saveDesign()
   renderBrief()
   renderBrief()
 })
@@ -2273,6 +2555,77 @@ if (limitsBox) {
   })
 }
 
+// 否决开关：切换后只重画这一排 + brief，不动舞台（否决不影响当前预览的样子，
+// 它约束的是"模型实现时不许做什么"，不是"现在给我改掉"）。
+const rejectsBox = document.getElementById('briefRejects')
+if (rejectsBox) {
+  // m3e-filter-chip-set 在选中变化后派发 change；多选时 value 是数组。
+  rejectsBox.addEventListener('change', () => {
+    const raw = rejectsBox.value
+    const values = Array.isArray(raw) ? raw : raw == null ? [] : [raw]
+    state.rejects = new Set(values.filter((id) => VETO_IDS.includes(id)))
+    saveRejects()
+    renderBrief()
+  })
+}
+
+// brief 视图切换：JSON ↔ 注释。只换展示，不改数据；切档用 expressive fast 的淡出/淡入。
+let briefSwitching = false
+function switchBriefMode(next) {
+  const mode = next === 'doc' ? 'doc' : 'json'
+  if (mode === state.briefMode || briefSwitching) return
+  const node = document.getElementById('briefBody')
+  const doc = document.getElementById('briefDoc')
+  const oldEl = state.briefMode === 'doc' ? doc : node
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const commit = () => {
+    state.briefMode = mode
+    renderBrief()
+    const newEl = mode === 'doc' ? doc : node
+    if (newEl) {
+      const spring = springFromRaw((schemeSprings.expressive && schemeSprings.expressive['fast-spatial']) || springs['fast-spatial'] || '')
+      try {
+        newEl.animate([
+          { opacity: 0, transform: 'translateY(4px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ], { duration: spring.duration, easing: spring.easing, fill: 'none' })
+      } catch { /* 动画失败就保留静态切换 */ }
+    }
+    briefSwitching = false
+  }
+  if (reduced || !oldEl || oldEl.hidden) { commit(); return }
+  briefSwitching = true
+  const out = oldEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 80, easing: 'ease', fill: 'forwards' })
+  out.finished.catch(() => {}).then(() => { out.cancel(); commit() })
+}
+const briefModes = document.getElementById('briefModes')
+if (briefModes) {
+  briefModes.addEventListener('change', () => switchBriefMode(briefModes.value))
+}
+
+// 「复制链接」：把 brief 压进 #docz=，任何人打开这个地址都会还原成同一份选择。
+// 超过 BRIEF_LINK_MAX 不生成——提示存文件，而不是给一条会被聊天窗口截断的 URL。
+const copyLink = document.getElementById('copyLink')
+if (copyLink) copyLink.addEventListener('click', async (event) => {
+  const button = event.currentTarget
+  button.dataset.busy = '1'
+  try {
+    const encoded = await encodeBriefParam(brief())
+    if (!encoded.ok) {
+      button.textContent = state.lang === 'zh' ? '太大，请存文件' : 'Too large — save a file'
+    } else {
+      const url = `${location.origin}${location.pathname}#${BRIEF_HASH_PARAM}=${encoded.param}`
+      await navigator.clipboard.writeText(url)
+      button.textContent = state.lang === 'zh' ? `已复制 (${encoded.length} 字符)` : `Copied (${encoded.length} chars)`
+      history.replaceState(null, '', `#${BRIEF_HASH_PARAM}=${encoded.param}`)
+    }
+  } catch (error) {
+    button.textContent = state.lang === 'zh' ? '复制失败' : 'Copy failed'
+    console.warn('[m3e-studio] copy link failed:', error && error.message ? error.message : error)
+  }
+  setTimeout(() => { delete button.dataset.busy; button.textContent = state.lang === 'zh' ? '复制链接' : 'Copy link' }, 2000)
+})
+
 document.getElementById('copyBrief').addEventListener('click', async (event) => {
   const button = event.currentTarget
   button.dataset.busy = '1'
@@ -2286,22 +2639,91 @@ document.getElementById('copyBrief').addEventListener('click', async (event) => 
 /* ---------------- 右下角：页面配色 ---------------- */
 const pageThemeToggle = document.getElementById('pageThemeToggle')
 const pageThemePanel = document.getElementById('pageThemePanel')
+// 设置小面板的出场/退场：expressive 的 fast-spatial 弹簧，从右下角按钮方向长出来/缩回去。
+// hidden 不能直接拨——先播完动画再摘，否则退场永远是一帧消失。
+let pageThemePhase = 'closed'
+let pageThemeAnim = null
+const pageThemeReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const pageThemeSpring = () => springFromRaw(
+  (schemeSprings.expressive && schemeSprings.expressive['fast-spatial']) || springs['fast-spatial'] || ''
+)
+const pageThemeNow = () => {
+  const cs = getComputedStyle(pageThemePanel)
+  return {
+    opacity: cs.opacity,
+    transform: cs.transform === 'none' ? 'translateY(0) scale(1)' : cs.transform,
+  }
+}
+const cancelPageThemeAnim = () => {
+  if (!pageThemeAnim) return
+  try { pageThemeAnim.cancel() } catch { /* 已经结束 */ }
+  pageThemeAnim = null
+}
+const openPageThemePanel = () => {
+  if (pageThemePhase === 'open') return
+  const reopening = !pageThemePanel.hidden
+  const from = reopening ? pageThemeNow() : { opacity: 0, transform: 'translateY(10px) scale(.9)' }
+  cancelPageThemeAnim()
+  pageThemePanel.hidden = false
+  pageThemePhase = 'open'
+  if (pageThemeReduced() || typeof pageThemePanel.animate !== 'function') return
+  const spring = pageThemeSpring()
+  try {
+    pageThemeAnim = pageThemePanel.animate([
+      from,
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ], { duration: spring.duration, easing: spring.easing, fill: 'none' })
+    pageThemeAnim.finished.catch(() => {}).finally(() => { pageThemeAnim = null })
+  } catch { pageThemeAnim = null }
+}
+const closePageThemePanel = () => {
+  if (pageThemePanel.hidden) { pageThemePhase = 'closed'; return }
+  const from = pageThemeNow()
+  cancelPageThemeAnim()
+  pageThemePhase = 'closing'
+  if (pageThemeReduced() || typeof pageThemePanel.animate !== 'function') {
+    pageThemePanel.hidden = true
+    pageThemePhase = 'closed'
+    return
+  }
+  const spring = pageThemeSpring()
+  try {
+    const anim = pageThemePanel.animate([
+      from,
+      { opacity: 0, transform: 'translateY(8px) scale(.94)' },
+    ], { duration: spring.duration, easing: spring.easing, fill: 'forwards' })
+    pageThemeAnim = anim
+    anim.finished.catch(() => {}).then(() => {
+      if (pageThemeAnim !== anim) return
+      pageThemePanel.hidden = true
+      pageThemePhase = 'closed'
+      try { anim.cancel() } catch { /* 已经结束 */ }
+      pageThemeAnim = null
+    })
+  } catch {
+    pageThemeAnim = null
+    pageThemePanel.hidden = true
+    pageThemePhase = 'closed'
+  }
+}
 if (pageThemeToggle && pageThemePanel) {
   pageThemeToggle.addEventListener('click', (event) => {
     event.stopPropagation()
-    pageThemePanel.hidden = !pageThemePanel.hidden
+    if (pageThemePhase === 'open') closePageThemePanel()
+    else openPageThemePanel()
   })
   pageThemePanel.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-page-color],[data-page-scheme]')
+    const target = event.target.closest('[data-page-color],[data-page-scheme],[data-page-font]')
     if (!target) return
     if (target.dataset.pageColor) state.page.color = target.dataset.pageColor
     if (target.dataset.pageScheme) state.page.scheme = target.dataset.pageScheme
+    if (target.dataset.pageFont) state.page.font = target.dataset.pageFont
     applyPageTheme()
     renderPageThemeChrome()
   })
   pageThemePanel.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
-    const target = event.target.closest('[data-page-color],[data-page-scheme]')
+    const target = event.target.closest('[data-page-color],[data-page-scheme],[data-page-font]')
     if (!target) return
     event.preventDefault()
     target.click()
@@ -2309,11 +2731,11 @@ if (pageThemeToggle && pageThemePanel) {
   document.addEventListener('click', (event) => {
     if (pageThemePanel.hidden) return
     if (pageThemePanel.contains(event.target) || pageThemeToggle.contains(event.target)) return
-    pageThemePanel.hidden = true
+    closePageThemePanel()
   })
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return
-    pageThemePanel.hidden = true
+    closePageThemePanel()
     if (state.layer) { state.layer = null; renderLayer() }
     else if (state.expanded) { state.expanded = null; renderStage() }
   })
@@ -2326,14 +2748,83 @@ if (pageCustomColor) {
     renderPageThemeChrome()
   })
 }
+const pageFontSize = document.getElementById('pageFontSize')
+if (pageFontSize) {
+  pageFontSize.addEventListener('input', (event) => {
+    const thumb = event.target.closest('m3e-slider-thumb') || pageFontSize.thumb || pageFontSize.querySelector('m3e-slider-thumb')
+    const value = Number(thumb && thumb.value)
+    state.page.fontSize = Math.min(18, Math.max(12, Math.round(value || 14)))
+    applyPageTheme()
+    renderPageThemeChrome()
+  })
+}
 
-for (const button of document.querySelectorAll('#langSwitch button')) {
-  button.addEventListener('click', () => {
-    if (state.lang === button.dataset.lang) return
-    state.lang = button.dataset.lang
+// 语言切换：M3E 的 fade through（淡出 → 换 → 淡入）。
+// 之前试过圆形揭示和容器变换，都太重：圆形在 700ms 里看不出来，整屏面板会盖住页面。
+// fade through 是 Material 里"同级内容切换"的标准做法——旧内容先退，新内容再进，
+// 中间不留任何覆盖层，所以不可能出现"整页被一块颜色盖住"。
+// 曲线读主题的 spring token，和组件自身动效同一套物理。
+let langSwitching = false
+
+// 主题把 spring 暴露成 "500ms linear(0, 0.0012 0.5%, …)"，拆成 WAAPI 的 duration + easing。
+// WAAPI 对 easing 字符串挑剔：不合法会直接抛错，所以先问 CSS.supports，再决定用哪个。
+const springFromRaw = (raw) => {
+  const match = /^([\d.]+)ms\s+(.+)$/.exec(String(raw || '').trim())
+  const easing = match ? match[2] : ''
+  const safe = easing && (typeof CSS === 'undefined' || CSS.supports('animation-timing-function', easing))
+    ? easing
+    : 'cubic-bezier(.2, 0, 0, 1)'
+  return { duration: match ? Math.round(Number(match[1])) : 420, easing: safe }
+}
+const m3eSpring = (key = 'default-spatial') => springFromRaw(springs[key] || '')
+
+const swapLanguage = (lang, _originEl) => {
+  if (state.lang === lang || langSwitching) return
+  const apply = () => {
+    state.lang = lang
     renderAll()
     if (state.view === 'component') paintCatalog()
-  })
+  }
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const targets = [document.querySelector('.bar'), document.querySelector('main.shell')].filter(Boolean)
+  if (reduced || targets.length === 0 || typeof targets[0].animate !== 'function') { apply(); return }
+
+  const spring = m3eSpring('default-spatial')
+  langSwitching = true
+  document.documentElement.dataset.langFx = 'fade'
+  let anims = []
+  try {
+    const out = targets.map((el) => el.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 140, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' },
+    ))
+    anims = out
+    Promise.all(out.map((a) => a.finished.catch(() => {}))).then(() => {
+      apply()
+      const back = targets.map((el) => el.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: spring.duration, easing: spring.easing, fill: 'forwards' },
+      ))
+      anims = anims.concat(back)
+      return Promise.all(back.map((a) => a.finished.catch(() => {})))
+    }).catch(() => { apply() }).finally(() => {
+      // 收尾必须无条件执行：动画失败也把 fill 撤掉，绝不留一层"看不见但还在"的覆盖。
+      for (const a of anims) { try { a.cancel() } catch { /* gone */ } }
+      targets.forEach((el) => { el.style.opacity = '' })
+      langSwitching = false
+      delete document.documentElement.dataset.langFx
+    })
+  } catch {
+    for (const a of anims) { try { a.cancel() } catch { /* gone */ } }
+    targets.forEach((el) => { el.style.opacity = '' })
+    langSwitching = false
+    delete document.documentElement.dataset.langFx
+    apply()
+  }
+}
+
+for (const button of document.querySelectorAll('#langSwitch button')) {
+  button.addEventListener('click', (event) => swapLanguage(button.dataset.lang, event.currentTarget))
 }
 
 // 启动：先恢复上次的页面配色，再渲染第一屏
@@ -2343,6 +2834,8 @@ try {
     state.page = {
       color: typeof saved.color === 'string' ? saved.color : state.page.color,
       scheme: ['dark', 'light', 'auto'].includes(saved.scheme) ? saved.scheme : state.page.scheme,
+      font: PAGE_FONTS.some((font) => font.id === saved.font) ? saved.font : state.page.font,
+      fontSize: Number.isFinite(Number(saved.fontSize)) ? Math.min(18, Math.max(12, Math.round(Number(saved.fontSize)))) : state.page.fontSize,
     }
   }
 } catch { /* 存的东西坏了就用默认 */ }
@@ -2360,6 +2853,11 @@ if (queryParam) {
   state.query = queryParam
   if (state.view === 'tokens') state.tokenQuery = queryParam
 }
+// ?lang=en|zh 直接切语言（截图、评审用）；正常使用走左上角切换。
+const langParam = new URLSearchParams(location.search).get('lang')
+if (langParam === 'en' || langParam === 'zh') state.lang = langParam
+// ?brief=doc 直接打开注释视图（截图、评审用）
+if (new URLSearchParams(location.search).get('brief') === 'doc') state.briefMode = 'doc'
 // ?expand=common:m3e-tabs 直接展开某张卡；?layer=m3e-snackbar 直接打开弹层演示（截图 / 分享用）
 const expandParam = new URLSearchParams(location.search).get('expand')
 if (expandParam) {
@@ -2384,25 +2882,83 @@ window.addEventListener('unhandledrejection', (event) => {
   event.preventDefault()
   console.warn('[m3e-studio] stored page theme was invalid, reset to defaults:', event.reason.message)
   try { localStorage.removeItem(PAGE_KEY) } catch { /* ignore */ }
-  state.page = { color: '#7c5cff', scheme: 'dark' }
+  state.page = { color: '#7c5cff', scheme: 'dark', font: 'm3e', fontSize: 14 }
   applyPageTheme()
   renderPageThemeChrome()
   syncPageSurface()
 })
 
+// #docz= 打开即还原：链接是只读入口，不写 localStorage——分享来的设计不该覆盖用户自己的存档。
+// 解不出来就说清楚是哪一步坏了，而不是静默停在默认态让人以为链接没生效。
+const sharedParam = briefParamOf(location.hash)
+let sharedLinkError = null
+if (sharedParam) {
+  try {
+    const shared = await decodeBriefParam(sharedParam)
+    for (const key of ['color', 'variant', 'contrast', 'motion', 'spring']) {
+      if (typeof shared[key] === 'string') state[key] = shared[key]
+    }
+    // scheme 可能带 schemeIntent=auto 的原意，但值本身已经是落定的 light/dark
+    if (shared.scheme === 'light' || shared.scheme === 'dark') state.scheme = shared.scheme
+    if (Array.isArray(shared.shapes)) state.shapes = new Set(shared.shapes)
+    if (Array.isArray(shared.components)) state.components = new Set(shared.components)
+    if (Array.isArray(shared.palettes)) state.palettes = sanitizePalettes(shared.palettes, PALETTE_CHOICES, PALETTE_CAP)
+    if (shared.font && typeof shared.font === 'object') {
+      state.font = {
+        family: typeof shared.font.family === 'string' ? shared.font.family : state.font.family,
+        size: Number.isFinite(shared.font.size) ? shared.font.size : state.font.size,
+        weight: Number.isFinite(shared.font.weight) ? shared.font.weight : state.font.weight,
+      }
+    }
+    // 预算在 brief 里是 constraints 的 key<=N 串，反解回输入框，否则用户看到的数字和导出的对不上
+    for (const item of Array.isArray(shared.constraints) ? shared.constraints : []) {
+      const hit = /^(shapes|components|roles)<=([0-9]+)$/.exec(String(item))
+      if (hit) state.limits[hit[1]] = Number(hit[2])
+    }
+    // 否决同理：no: <id> 反解成开关状态，否则链接打开后 chips 全是灭的、brief 里却有 no:
+    if (Array.isArray(shared.constraints)) {
+      state.rejects = new Set(parseVetoes(shared.constraints).filter((id) => VETO_IDS.includes(id)))
+    }
+  } catch (error) {
+    sharedLinkError = String(error && error.message ? error.message : error)
+    console.warn('[m3e-studio] shared brief rejected:', sharedLinkError)
+  }
+}
+
 applyPageTheme()
 renderAll()
+// ?ref=1 直接打开参考落地（截图、评审、深链用）。必须排在 renderAll 之后：
+// 这个模块是自上而下执行的，写在 refLayer 接线处会拿到还没被链接还原的默认 state。
+if (new URLSearchParams(location.search).get('ref') === '1') openRefPanel()
+// renderChrome() 会按语言重写 hint，所以链接报错必须写在它之后，否则刚设上就被覆盖掉。
+if (sharedLinkError) {
+  const hint = document.querySelector('.brief .hint')
+  if (hint) hint.textContent = state.lang === 'zh' ? `链接里的 brief 读不出来：${sharedLinkError}` : `Could not read the brief in this link: ${sharedLinkError}`
+}
 readSprings()
 syncPageSurface()
 if (state.layer) renderLayer()
 
 // 渲染完整了才把外壳放出来：之前藏着，用户不会看到"顶栏和 brief 在、导航和舞台空着"那一帧。
+// m3e-theme 的 token 不是同步写出的：先等 --md-sys-color-primary 真的算出来再 reveal，
+// 否则首帧会先露出默认紫色的卡片，再跳成用户主题色。
+const waitForPageTheme = async () => {
+  const shell = document.getElementById('shell')
+  if (!shell) return
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    if (getComputedStyle(shell).getPropertyValue('--md-sys-color-primary').trim()) {
+      syncPageSurface()
+      return
+    }
+  }
+}
 const reveal = () => {
   document.body.classList.remove('booting')
   document.getElementById('boot')?.remove()
 }
-requestAnimationFrame(reveal)
-setTimeout(reveal, 1200) // rAF 在后台标签页里可能被节流，兜一个
+void (async () => { await waitForPageTheme(); reveal() })()
+setTimeout(reveal, 1400) // rAF 在后台标签页里可能被节流，兜一个
 
 void probeMissingShapeClips()
 

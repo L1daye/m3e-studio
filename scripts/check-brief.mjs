@@ -14,6 +14,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, extname, resolve } from 'node:path'
+import { checkBriefVersion, BRIEF_SCHEMA_VERSION, parseVetoes, briefParamOf, decodeBriefParam } from '../lib/pure.js'
 
 const SKIP_DIRS = new Set([
   'node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', '.svelte-kit',
@@ -40,6 +41,7 @@ function usage() {
   process.stdout.write(`用法：node scripts/check-brief.mjs <brief.json> [--root <dir>] [--json]
 
   brief.json   从 m3e-studio「复制 brief」得到的 JSON（前后带说明文字也行，脚本会取出最外层的 {}）
+               也可以直接给一条分享链接：http…/#docz=…（脚本会就地解压，不需要先打开页面）
   --root       要检查的项目目录，默认当前目录
   --json       以 JSON 输出，方便接进 CI
 
@@ -64,10 +66,23 @@ function loadBrief(path) {
   return null
 }
 
+// 输入可以是文件，也可以是一条 m3e-studio 的分享链接（…/#docz=…）。
+// 链接里就是同一份 brief，解码走 lib/pure.js 的 decodeBriefParam——不在这个脚本里写第二份。
 const briefPath = positional[0]
-const brief = loadBrief(briefPath)
+const linkParam = briefParamOf(briefPath)
+let brief = null
+if (linkParam) {
+  try {
+    brief = await decodeBriefParam(linkParam)
+  } catch (error) {
+    process.stderr.write(`读不出链接里的 brief：${String(error && error.message ? error.message : error)}\n`)
+    process.exit(2)
+  }
+} else {
+  brief = loadBrief(briefPath)
+}
 if (!brief || typeof brief !== 'object') {
-  process.stderr.write(`读不出 brief：${briefPath}\n它不是 JSON，也没有包着一个完整的 {}。\n`)
+  process.stderr.write(`读不出 brief：${briefPath}\n它既不是 JSON，也不是一条带 #docz= 的链接。\n`)
   process.exit(2)
 }
 
@@ -221,7 +236,66 @@ if (limits.roles > 0 && seenRoles.size > limits.roles) {
   add('limit:roles', '(项目)', 0, `用了 ${seenRoles.size} 个色角色，brief 上限是 ${limits.roles}`, '')
 }
 
+/* ---------------- 单条否决（no: <id>） ---------------- */
+// 否决是 brief 里唯一的「减号」：用户明确说"这一条我不要"。
+// 每条 id 都必须有机器可核对的规则；认不出的 id 报 unknown-veto，绝不当成"已遵守"放过。
+const VETO_RULES = {
+  'extra-components': {
+    test: () => [...countedComponents()].filter((tag) => !wantedComponents.includes(tag)),
+    message: (list) => `否决了"不许额外组件"，但源码里出现了清单外的组件：${list.join(', ')}`,
+  },
+  'extra-shapes': {
+    test: () => {
+      const wanted = new Set((Array.isArray(brief.shapes) ? brief.shapes : []).map((s) => String(s).toLowerCase()))
+      return [...seenShapes].filter((name) => !wanted.has(String(name).toLowerCase()))
+    },
+    message: (list) => `否决了"不许额外形状"，但源码里出现了清单外的形状：${list.join(', ')}`,
+  },
+  'infinite-animation': {
+    test: () => collect(/animation(?:-name)?\s*:[^;{}]*\binfinite\b/i, '无限循环动画'),
+    message: (list) => `否决了"不许无限循环动画"，但 ${list.length} 处用了 animation: … infinite`,
+  },
+  'decorative-gradient': {
+    test: () => collect(/\b(?:linear|radial|conic)-gradient\(/i, '装饰性渐变'),
+    message: (list) => `否决了"不许装饰性渐变"，但 ${list.length} 处用了 *-gradient(`,
+  },
+  'shadow-glow': {
+    test: () => collect(/box-shadow\s*:[^;{}]*(?:\d{2,}px)\s+(?:\d{2,}px)/i, '发光阴影'),
+    message: (list) => `否决了"不许发光阴影"，但 ${list.length} 处的 box-shadow 有大范围模糊`,
+  },
+}
+/** 在已收集的源码里逐条跑正则，返回命中处（供否决规则用） */
+function collect(pattern, _label) {
+  const hits = []
+  for (const file of files) {
+    let text
+    try { text = readFileSync(file, 'utf8') } catch { continue }
+    for (const line of text.split(/\r?\n/)) {
+      if (pattern.test(line)) hits.push({ file, line })
+    }
+  }
+  return hits
+}
+for (const id of parseVetoes(brief.constraints)) {
+  const rule = VETO_RULES[id]
+  if (!rule) {
+    add('unknown-veto', briefPath, 0, `否决项 ${id} 不在本工具的规则表里，无法核对——不要假定它已生效`, '')
+    continue
+  }
+  const hits = rule.test()
+  if (hits.length > 0) add(`veto:${id}`, '(项目)', 0, rule.message(hits.map((h) => (typeof h === 'string' ? h : `${relative(root, h.file)}:${h.line}`))), '')
+}
+
 /* ---------------- brief 自身的自洽性 ---------------- */
+// 先认版本：版本不认识就没法保证后面的字段名还是同一个意思。
+// v 缺失是合法的（老 brief 字段集与 v1 同形），但会在 stderr 提一句，免得静默接受来路不明的文件。
+const versionVerdict = checkBriefVersion(brief)
+if (!versionVerdict.ok) {
+  add('brief-version', briefPath, 0, versionVerdict.problem, '')
+} else if (versionVerdict.legacy) {
+  process.stderr.write(`提示：这份 brief 没有 v 字段，按 v${BRIEF_SCHEMA_VERSION} 读（此字段是后加的）。\n`)
+}
+
 // scheme 写 auto 等于把深浅交给打开它的机器，同一份 brief 会算出两套颜色。
 // 新版导出已经落成具体值，这里挡住手改和旧存档。
 if (brief.scheme === 'auto') {
@@ -252,7 +326,7 @@ if (flags.json) {
   process.exit(findings.length === 0 ? 0 : 1)
 }
 
-process.stdout.write(`brief  ${briefPath}\n`)
+process.stdout.write(`brief  ${linkParam ? `${briefPath.slice(0, 56)}…（docz ${linkParam.length} 字符）` : briefPath}\n`)
 process.stdout.write(`项目  ${root}（${files.length} 个文件）\n`)
 process.stdout.write(`用量  组件 ${countedComponents().size} · 形状 ${seenShapes.size} · 色角色 ${seenRoles.size}\n\n`)
 
